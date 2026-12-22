@@ -64,11 +64,17 @@ Item {
 
     // SCRIPT_VERSION: what this script says it is when it asks for the tiling settings. It has to
     // equal `KPlugin.Version` in ../../metadata.json (tests/test_script_contract.py).
-    readonly property string scriptVersion: "0.9"
+    readonly property string scriptVersion: "0.10"
 
     property var env: null
     property var engine: null
     property var watcher: null
+
+    // What `draw` makes, and the ones there are, each by the id of the window it keeps drawn. Made
+    // from its file as the script loads, and not declared in this one: a compositor without the
+    // type it uses would then refuse this whole file, and with it the tiling and every key.
+    property var drawnWindow: Qt.createComponent("DrawnWindow.qml")
+    property var drawn: ({})
 
     function log(text) {
         console.log("KyprX: " + text);
@@ -109,6 +115,29 @@ Item {
             }
         }
         return null;
+    }
+
+    // Keeps a window nobody sees drawn for a moment, for the size the engine writes to it next
+    // (DrawnWindow.qml). One for each window: asked again, the one it has stays longer. Where none
+    // can be made, that is said once and not tried again: the engine writes the size once more as
+    // the window's desktop is shown. Each goes by itself, and with the script, whose they are.
+    function draw(window) {
+        const id = String(window.internalId);
+        if (root.drawn[id]) {
+            root.drawn[id].keep();
+            return;
+        }
+        if (!root.drawnWindow) {
+            return;
+        }
+        const made = root.drawnWindow.createObject(root, {client: window});
+        if (!made) {
+            root.log("could not keep a hidden window drawn: " + root.drawnWindow.errorString());
+            root.drawnWindow = null;
+            return;
+        }
+        root.drawn[id] = made;
+        made.over.connect(root, function () { delete root.drawn[id]; });
     }
 
     function act(name) {
@@ -547,6 +576,7 @@ Item {
             report: root.report,
             announce: root.announce,
             toggleAutomaticTiling: root.toggleAutomaticTiling,
+            draw: root.draw,
             log: root.log,
             overlays: root.overlays,
             timers: {live: liveTimer, commit: commitTimer, preview: previewTimer,

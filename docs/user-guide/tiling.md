@@ -195,8 +195,8 @@ KyprX goes by the clock: in the first 30 seconds after its tiling starts, at log
 when switched back on, a window goes quietly (the screen stays, the focus goes back, the name
 card says where it went; 30 seconds is an estimate of how long a login takes to open its
 applications). A window the desktop does not give the focus as it opens goes quietly at any time.
-With two screens, the screens share their desktops, so the other one goes too (measured in a
-nested KWin).
+With two screens that switch desktops together, the other one goes too (measured in a nested
+KWin).
 
 **When it goes away.** When the last window on a desktop KyprX made closes while a screen shows
 it, that screen goes back to the desktop whose name it carries: **Work**, for **Work · 2**. A
@@ -271,12 +271,13 @@ it, with the lines moved for room (KNOWN-ISSUES).
 Some applications move or resize their own window after it opens. A tiled window that does that
 goes back to its zone once it has been still for a quarter to half a second. One that keeps doing
 it is put back three times in ten seconds at most; after that it is left where its application
-puts it, and tried again once it has been still for ten seconds. A window that answers its zone
-with a size of its own, inside the zone -- a terminal that sizes itself to whole characters --
-keeps that size after one more try, in the zone's top left corner, for as long as it stays that
-size in that corner, and keeps it at once in the next zone it is given; moved or grown from there
-by its application, it is put back again. A window that grows bigger than its zone gets the room
-as above.
+puts it, until it has been still for ten seconds and then moves again or its screen is laid out
+again. A window that answers its zone with a size of its own, inside the zone -- a terminal that
+sizes itself to whole characters -- keeps that size after one more try, in the zone's top left
+corner, for as long as it stays that size in that corner, and keeps it at once in the next zone it
+is given; moved or grown from there by its application, it is put back again. A window whose own
+minimum size grows past its zone gets the room as above; one that only makes itself bigger is put
+back like any other that moves itself.
 
 None of this touches a window you are dragging or resizing, a maximised, full-screen or floating
 window, one you put in half the screen with the desktop's own quick-tile keys, or a window its
@@ -588,17 +589,25 @@ stays.
 
 **Let go over a zone**, and the window takes that zone and floats there. A window is never made
 smaller than it can be: one whose minimum size is larger than the zone keeps that size, at the
-zone's corner.
+zone's corner, or moved in from it just far enough to keep its middle on that screen.
 
-**A tiled window** -- one KyprX laid out with **Automatic tiling** on -- shows no bar and no
-zones unless you hold Shift. Let go over another tiled window and it swaps places with it, on
-this screen or another; let go anywhere else and it goes back to its own place, as it does over a
-screen KyprX leaves alone. With Shift held it shows the bar and the zones at once, and let go
-over a zone it leaves the tiling, the windows it leaves closing up; **Toggle Float** puts it
-back. A window KyprX would tile, dragged from an ignored screen and let go on a screen KyprX
-tiles, joins that screen's layout at the end. If **Automatic tiling** is switched off while you
-drag a tiled window, the rest of that drag is one with it off: the bar shows, and the zones once
-the pointer has been through it.
+**A tiled window** -- one KyprX laid out with **Automatic tiling** on -- shows no bar and no zones
+unless you hold Shift. Let go over another tiled window on its own screen and it swaps places with
+it; let go anywhere else there and it goes back to its own place, as it does over a screen KyprX
+leaves alone, unless the desktop it came from is out of sight by then. With Shift held it shows the
+bar and the zones at once, and let go over a zone it leaves the tiling, the windows it leaves
+closing up; **Toggle Float** puts it back. If **Automatic tiling** is switched off while you drag a
+tiled window, the rest of that drag is one with it off: the bar shows, and the zones once the
+pointer has been through it.
+
+**Let go on another screen**, a tiled window joins that one: it takes the zone under the pointer,
+the windows there make room for it, and the ones it left close up. The screen is the one the
+pointer is on, however much of the window is still on the other, and nothing moves until you let
+go. A window that floats while it waits for room joins the same way, and so does one KyprX would
+tile, dragged from a screen KyprX leaves alone. Where it does not fit, KyprX makes room as for any
+other ([A window bigger than its zone](#a-window-bigger-than-its-zone)). It is the same whether
+your screens switch desktops together or each on its own
+([Each screen and desktop on its own](#each-screen-and-desktop-on-its-own)).
 
 **Esc** during a drag puts the window back where it started, and nothing else happens.
 
@@ -610,9 +619,13 @@ It does this only while the desktop's own setting for it is on: **Maximize: Wind
 top edge**, on the Screen Edges page of System Settings, which is on unless you switched it off;
 a change there counts once the desktop reads its settings again, which it does when the change is
 applied. It wins over the bar and the zones, for
-any window that can be maximised; a tiled one keeps its place in the layout and takes it again
-when restored. The desktop's own action for the top edge stays off while KyprX tiles, and KyprX
-does the maximising instead, without the desktop's animation.
+any window that can be maximised, on the screen the pointer is on; a tiled one keeps its place in
+the layout -- on another screen it gets the last one there -- and takes it when restored. The
+desktop's own action for the top edge stays off while KyprX tiles, and KyprX does the maximising
+instead, without the desktop's animation.
+
+**Dragged with a finger**, a window is let go where its middle is, because the pointer stays where
+it was, and the top edge does not maximise it.
 
 **Holding Shift** is read from the desktop itself: while Shift is held during a drag, KWin draws
 an outline of one of its own tiles, and KyprX hides it and shows its zones instead. Where KWin's
@@ -714,6 +727,19 @@ A minimised window leaves the layout and the others close up; brought back, it t
 again. A maximised or full-screen window keeps its place, is not moved, and gets its zone back
 when made ordinary again.
 
+A desktop no screen shows is kept in order too. When a window there is closed, minimised or sent to
+another desktop of the same screen, the others close up at once, and the desktop it is sent to makes
+room for it. These wait until you go there:
+
+- a window that opens on it;
+- a layout that would have to float a window for want of room;
+- a window taken to another screen by one of the desktop's own keys, or because a monitor was
+  switched off or came back;
+- a window sent to a desktop your other screen is showing, where each screen is on a desktop of its
+  own: **Switch desktops independently for each screen**, on the Virtual Desktops page of System
+  Settings;
+- anything on another activity.
+
 All of this lasts as long as the session. After you log out, or when the compositor restarts,
 every screen starts again on its desktop's arrangement under [Desktops](#desktops), or on the
 first in the rotation where none is chosen. The lines you moved for an arrangement are also
@@ -760,7 +786,7 @@ them.
   moved line behind. **Toggle Float**, **Set Master**, **Rotate**, the move keys, the size keys
   and the layout keys do nothing there; the focus keys still work. No zones are offered. A tiled
   window let go over an ignored screen goes back to its place; a window KyprX would tile, dragged
-  from an ignored screen to one it tiles, joins that screen's layout at the end. When a screen is
+  from an ignored screen to one it tiles, takes the zone under the pointer there. When a screen is
   let back in, every window on it goes back into its zone.
 
 **How an entry matches.** A class matches a window whose class, or whose program name, is that

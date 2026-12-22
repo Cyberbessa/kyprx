@@ -115,6 +115,8 @@ moves itself say what was done to which window, by its class, with the numbers:
 | `<class> grew past its zone: it needs W x H, its zone is W x H, and its screen is laid out again` | a window's minimum went up after it was tiled, or its title bar came late |
 | `<class> needs W x H where it was laid out needing W x H: its screen is laid out again` (or `floated for room`) | a window came to need less, its title bar hidden, where that can give room back or make room for a window waiting for it |
 | `the write to <class> has brought no change in <ms> ms: it is looked at once more before anything is counted` | a write slow to land, waited for once more |
+| `maximizing <class> has brought no change in <ms> ms: it is looked at once more before anything is counted` | a window let go at the top edge whose application is slow to answer, waited for once more: about a second after it was let go it is put in its zone instead |
+| `could not keep a hidden window drawn: <error>` | KWin did not make the thumbnail that does it; said once, and a window on a desktop out of sight may take its size only when you go there |
 | `could not raise <class>: <error>` or `could not put <class> back in its zone: <error>` | a call failed; the rest went on |
 
 A part in brackets is there only when the window needs anything of its zone.

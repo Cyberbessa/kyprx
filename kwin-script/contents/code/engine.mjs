@@ -51,7 +51,10 @@
 //    characters -- keeps it after one more write, and at once in each zone it is given after
 //    that, moved to the zone's top left corner by a write at that size where KWin centred it; one
 //    that keeps moving away is put back at most MOST_BACK times in AGAIN_MS, and then where it
-//    puts itself stands, rather than a fight with no end.
+//    puts itself stands, rather than a fight with no end. None of this for a window on a desktop
+//    no screen shows: its application may not take a size it is given there, so nothing is waited
+//    for, and a window not where it was sent is written again as its desktop is shown
+//    (`sendUnseen`, `place`).
 // 3. **The usable area comes from `Workspace.clientArea(Workspace.MaximizeArea, output, desktop)`.**
 //    The enum is on Workspace. `KWin.MaximizeArea` is undefined in a declarative script, and
 //    `clientArea` given undefined quietly answers option 0, the placement area (measured).
@@ -72,8 +75,9 @@
 //    main.qml hands each to this engine at once. So whatever those signals start here waits for
 //    later -- the windows counted again (`placesAgain`), KyprX's desktops looked over (the cleanup
 //    timer) -- and the step that made the call (`overflow`) is never re-entered halfway through.
-//    The one handler that acts at once, a window's own `desktopsChanged`, finds nothing to do
-//    for the window being moved there: the rules have not read it yet.
+//    What acts at once, a window's own signals (`moved`), finds nothing to do for the window sent
+//    there, which the rules have not read yet, and passes over the ones a window sends while this
+//    engine is taking it to another screen (`bring`).
 
 import * as Drag from "./drag.mjs";
 import * as G from "./geometry.mjs";
@@ -364,9 +368,10 @@ function listOf(items) {
 // `rect` (Qt.rect), `later` (Qt.callLater), `now()` (the time in milliseconds), `announce(card)`
 // (KyprX's name card on one screen: `{output, heading, caption, zones}`),
 // `toggleAutomaticTiling()` (the daemon asked to switch automatic tiling, `ToggleAutomaticTiling`
-// on /Windows), `log(text)`, `overlays()` (the zone windows, one per screen) and `timers` ({live,
-// commit, preview, cleanup, quiet}, QML Timers whose `triggered` main.qml routes to `liveTick`,
-// `commitTick`, `previewTick`, `cleanupTick` and `quietTick`).
+// on /Windows), `draw(window)` (a window nobody sees kept drawn for a moment, so that it takes the
+// size written to it next: `sendUnseen`), `log(text)`, `overlays()` (the zone windows, one per
+// screen) and `timers` ({live, commit, preview, cleanup, quiet}, QML Timers whose `triggered`
+// main.qml routes to `liveTick`, `commitTick`, `previewTick`, `cleanupTick` and `quietTick`).
 export function create(env) {
     const W = env.Workspace;
     const state = {
@@ -393,10 +398,15 @@ export function create(env) {
         joins: 0,
         records: new Map(),
         surfaces: new Map(),
-        dirty: new Set(),
+        // The surfaces to lay out at the next turn of the event loop, by key, each with whether it
+        // is laid out then even if no screen shows it (`schedule`).
+        dirty: new Map(),
         // The tiled windows to look at once they are still, by id (`reassert`).
         due: new Set(),
         rulesDue: new Set(),
+        // The windows to be counted where they are once the drag that holds them ends, by id
+        // (`settle`, `countPutOff`).
+        putOff: new Set(),
         // The windows whose keep-above this engine set, by id, to be given back (`raise`).
         raised: new Set(),
         // The windows this engine keeps above KyprX's settings window, one pair each
@@ -457,7 +467,7 @@ export function create(env) {
         bar: bar,
         areaOf: areaOf,
         schedule: schedule,
-        untarget: untarget,
+        resized: resized,
         dropped: dropped,
         droppedInPlace: droppedInPlace,
         snapshot: function (rec) {
@@ -557,21 +567,21 @@ export function create(env) {
     // Where a window is: its screen, of its desktops the one that screen shows, or its first, and
     // its activity (`activityOf`). None for a window on every desktop, which belongs to no one
     // surface. A window with a write of the engine's on its way (`rec`) is on the screen it is
-    // being moved to: the compositor says which screen it is on only once the move has landed.
+    // being moved to (`bring`, `send`): the compositor says which screen it is on only once the
+    // move has landed. So is one that went to its new corner without its new size (`lostSize`):
+    // until that is put right its middle, which the compositor goes by, can be on the next screen.
     function placeOf(w, rec) {
         let output = w.output;
-        if (rec && rec.target && rec.landing) {
-            output = outputAt({x: rec.target.x + rec.target.width / 2,
-                               y: rec.target.y + rec.target.height / 2}) || output;
+        if (rec && rec.bound) {
+            output = outputNamed(rec.bound.output) || output;
+        } else if (rec && rec.target && (rec.landing || lostSize(rec))) {
+            output = outputAt(G.middleOf(rec.target)) || output;
         }
         const desktops = listOf(w.desktops);
         if (!output || !desktops.length || w.onAllDesktops === true) {
             return null;
         }
-        const shown = currentDesktopFor(output);
-        const desktop = desktops.find(function (d) {
-            return shown && String(d.id) === String(shown.id);
-        }) || desktops[0];
+        const desktop = shownOf(w, output) || desktops[0];
         const outputName = String(output.name);
         const activity = activityOf(w);
         return {key: keyFor(outputName, String(desktop.id), activity), outputName: outputName,
@@ -609,6 +619,11 @@ export function create(env) {
     function surfaceOfOutput(output) {
         const d = currentDesktopFor(output);
         return d ? surfaceFor(String(output.name), String(d.id), activityNow()) : null;
+    }
+
+    function surfaceAt(point) {
+        const output = outputAt(point);
+        return output ? surfaceOfOutput(output) : null;
     }
 
     // A screen the person keeps out of the tiling. Its windows keep their place in its surfaces'
@@ -649,6 +664,16 @@ export function create(env) {
 
     function isOn(w, d) {
         return listOf(w.desktops).some(function (x) { return String(x.id) === String(d.id); });
+    }
+
+    // Of a window's desktops, the one a screen shows; null where it shows none of them.
+    function shownOf(w, output) {
+        const shown = currentDesktopFor(output);
+        return shown && isOn(w, shown) ? shown : null;
+    }
+
+    function onOutput(w, name) {
+        return !!w.output && String(w.output.name) === name;
     }
 
     // A screen put on a desktop: the call takes the desktop first and the screen second (measured
@@ -826,9 +851,13 @@ export function create(env) {
         return rule.kind;
     }
 
-    // A maximized or full-screen window keeps its place in the layout and is not moved.
+    // A maximized or full-screen window keeps its place in the layout and is not moved. So does one
+    // let go at the top edge whose program has not answered yet (`maximizing`): on Wayland
+    // `maximizeMode` says so only once it has, and a zone written meanwhile was the size the window
+    // kept, maximized (measured in the sandbox's screens scenario).
     function keepsSlot(rec) {
-        return rec.w.fullScreen === true || (Number(rec.w.maximizeMode) || 0) !== 0;
+        return rec.maximizing || rec.w.fullScreen === true
+            || (Number(rec.w.maximizeMode) || 0) !== 0;
     }
 
     function isMember(rec, s) {
@@ -912,10 +941,11 @@ export function create(env) {
     }
 
     // The windows a surface would lay out that have not joined it join it now, in the order they
-    // opened in. Only as the surface is laid out, so that a window on a desktop nobody looks at
-    // joins it when it is shown; the place of a window in the order cannot say it instead, since
-    // Move, Set Master, Rotate and `newWindow` change that. A window that no longer asks to tile --
-    // floated by the rules -- waits for room no more.
+    // opened in. Only as the surface is laid out, so that a window that opens on a desktop nobody
+    // looks at joins it when it is shown, or when that desktop is laid out for another window's
+    // sake (`schedule`); the place of a window in the order cannot say it instead, since Move, Set
+    // Master, Rotate and `newWindow` change that. A window that no longer asks to tile -- floated
+    // by the rules -- waits for room no more.
     function noteJoins(s) {
         const fresh = [];
         s.order.forEach(function (id) {
@@ -1025,7 +1055,19 @@ export function create(env) {
     //
     // A window waiting for room on one surface waits on no other: where it arrives, it is laid out,
     // or floated for room, as any window that arrives there is.
+    //
+    // A window in the person's hand is counted only once it is let go, so that nothing moves until
+    // then: the compositor has it on the other screen, and on the desktop that one shows, from the
+    // step that takes its middle across (measured in the sandbox's screens scenario), and a title,
+    // a class or an answer can change during any drag. Put off, and not passed over
+    // (`countPutOff`): a drag given up with Esc counts nothing by itself, and its window can be on
+    // another desktop by then, the one its screen was switched to meanwhile.
     function settle(rec, fresh) {
+        if (drag.busy(rec)) {
+            state.putOff.add(rec.id);
+            return;
+        }
+        state.putOff.delete(rec.id);
         const place = kindOf(rec) === "never" ? null : placeOf(rec.w, rec);
         const key = place ? place.key : "";
         if (rec.key !== key) {
@@ -1074,12 +1116,19 @@ export function create(env) {
         }
         state.born += 1;
         // Of the engine's writes, the last one (`written`) and the one in progress (`writing`,
-        // `inside`, `landing`, `sentAt`, `sentFrom`, `waited`, `answering`: `write`, `send`); and
-        // what the window did by itself since (`stirred`, `drift`: `reassert`).
+        // `inside`, `landing`, `sentAt`, `sentFrom`, `waited`, `answering`: `write`, `send`), and
+        // whether nobody saw the window as it was sent to its zone (`unseen`: "sent", or "back"
+        // once it was put back for losing its size: `sendUnseen`, `lostSize`); the screen it is on
+        // its way to and the desktop it leaves for it (`bound`, `{output, leaves}`), and whether
+        // the engine is writing it there (`bringing`: `bring`, `arrived`); whether it was asked to
+        // be maximized and has not answered, while that is waited for (`maximizing`: `maximize`)
+        // and after (`overdue`: `giveUp`); and what the window did by itself since (`stirred`,
+        // `drift`: `reassert`).
         rec = {id: id, w: w, rule: null, override: "", outOfRoom: false, joins: new Map(),
                born: state.born, key: "", target: null, written: null, writing: false,
                inside: false, landing: false, sentAt: 0, sentFrom: null, waited: false,
-               answering: false,
+               answering: false, unseen: "",
+               bound: null, bringing: false, maximizing: false, overdue: false,
                stirred: false,
                drift: {back: [], answer: null, stands: "", moved: 0, grown: false, own: false},
                extra: {width: null, height: null}, laidFor: null};
@@ -1090,7 +1139,17 @@ export function create(env) {
         hook(w, "activitiesChanged", function () { moved(rec); });
         hook(w, "outputChanged", function () { moved(rec); });
         hook(w, "minimizedChanged", function () { changed(rec); });
-        hook(w, "maximizedChanged", function () { changed(rec); });
+        hook(w, "maximizedChanged", function () {
+            // The answer to the top edge (`maximize`). That it is restored is not that answer but
+            // the one to the drag, which takes a maximized window out of it, and can come after the
+            // drop: the size it brings is what the drop was waiting for (`wait` in drag.mjs), and
+            // KWin says the state after the size (read in 6.8.4's source).
+            if (Number(w.maximizeMode)) {
+                rec.maximizing = false;
+                rec.overdue = false;
+            }
+            changed(rec);
+        });
         hook(w, "fullScreenChanged", function () { changed(rec); });
         hook(w, "frameGeometryChanged", function () { geometryChanged(rec); });
         hook(w, "interactiveMoveResizeStarted", function () {
@@ -1106,6 +1165,7 @@ export function create(env) {
         hook(w, "interactiveMoveResizeFinished", function () {
             if (!state.disposed) {
                 drag.finished(rec);
+                countPutOff();
             }
         });
         return rec;
@@ -1137,46 +1197,107 @@ export function create(env) {
         });
     }
 
+    // A window whose screen, desktops or activities changed: counted where it is now, as one that
+    // arrives there. The changes the engine makes itself on a window's way to a screen say nothing
+    // of where it ends (`bringing`); any other one ends that way (`arrived`).
     function moved(rec) {
-        if (state.disposed || !state.settings || drag.busy(rec)) {
+        if (state.disposed || rec.bringing) {
             return;
         }
-        settle(rec, true);
+        arrived(rec);
+        if (state.settings) {
+            resettle(rec, true);
+        }
     }
 
+    // A window counted again. One that goes to another desktop of its screen has both laid out at
+    // once, shown or not: the windows it left close up and the ones it joined make room before
+    // anybody looks there. One that was on no surface -- it has only just opened -- has a desktop
+    // nobody looks at wait until it is shown.
+    //
+    // So has one that changed screen. A monitor that goes or comes back has the compositor move its
+    // windows one after the other, each there as its application answers, and a write to one still
+    // on its way takes the place of the compositor's: laid out as the first of them left, a hidden
+    // desktop kept the others on the wrong screen, where nobody saw them (measured in a nested KWin
+    // 6.8.4). And the desktop a window goes to waits while another screen shows it: the
+    // compositor's key that sends a window to the other screen changes its desktop at once and its
+    // screen as its application answers (read in KWin 6.7.5's and 6.8.4's source,
+    // `Window::sendToOutput`), so it may only be passing there, and a write kept it (measured
+    // there too).
+    function resettle(rec, fresh) {
+        const from = rec.key;
+        const was = from ? state.surfaces.get(from) : null;
+        settle(rec, fresh);
+        const is = rec.key ? state.surfaces.get(rec.key) : null;
+        if (!was || is === was || (is && is.output !== was.output)) {
+            return;
+        }
+        schedule(from, true);
+        if (is) {
+            schedule(is.key, !shownAnywhere({id: is.desktop}));
+        }
+    }
+
+    // The windows put off while they were held (`settle`), counted where they are once the drag is
+    // over: as it ends, or, where the compositor's last word is waited for (`wait` in drag.mjs), as
+    // that comes or the wait runs out. One still held stays put off. A window that is somewhere
+    // else by then goes at the end there, as in `flushPlaces`.
+    function countPutOff() {
+        Array.from(state.putOff).forEach(function (id) {
+            const rec = state.records.get(id);
+            if (rec && !drag.busy(rec)) {
+                resettle(rec, false);
+            }
+        });
+    }
+
+    // A window minimized, maximized, made full screen, or back from any of them: the others on its
+    // surface close up or make room at once, shown or not.
     function changed(rec) {
         if (state.disposed || !state.settings) {
             return;
         }
         untarget(rec);
         if (rec.key) {
-            schedule(rec.key);
+            schedule(rec.key, true);
         }
     }
 
     // A window the engine no longer holds to a zone. `landing` says a write to that zone is on its
     // way, and goes with it: left behind, it would be waited for once more at the window's next
     // look (`reassert`). So does what the engine knew of a size of the window's own (`own`):
-    // floated, maximized, full screen, minimized, dragged, swapped or out of the tiling, the window
-    // answers its next zone as one never seen sizing itself.
+    // floated, maximized, full screen, minimized, dragged or out of the tiling, the window answers
+    // its next zone as one never seen sizing itself. And so does its having been sent there while
+    // nobody saw it (`unseen`): kept, a size the window took by itself later, in sight, was taken
+    // for one it had lost, and it was put back where it had been (seen in
+    // tests/engine_harness.mjs, `restoredInSight`).
     function untarget(rec) {
         rec.target = null;
         rec.landing = false;
+        rec.unseen = "";
         rec.drift.own = false;
     }
 
     // ------------------------------------------------------------------- laying out
 
-    function schedule(key) {
+    // A surface to be laid out at the next turn of the event loop, once, whatever asks for it until
+    // then. One no screen shows is laid out then only when it is asked for as `hidden`, and a
+    // single one of those that ask is enough: a window left it for another desktop of its screen,
+    // or came to it from one (`resettle`), was let go after a drag (`dropped`), closed, or was
+    // minimized, maximized or made full screen there (`changed`). Laid out only when it is shown,
+    // the desktop the person goes back to had its windows still around the one that left, and
+    // moved them under their eyes. Anything else -- a window that opens there, a title that
+    // changes, a window the compositor took to another screen -- waits until it is shown.
+    function schedule(key, hidden) {
         if (!key || state.disposed) {
             return;
         }
-        state.dirty.add(key);
+        state.dirty.set(key, hidden === true || state.dirty.get(key) === true);
         env.later(flush);
     }
 
     function scheduleVisible() {
-        visibleKeys().forEach(schedule);
+        visibleKeys().forEach(function (key) { schedule(key); });
     }
 
     // A panel takes its strip of a screen out of the usable area, and the compositor tells a
@@ -1198,14 +1319,16 @@ export function create(env) {
         if (state.disposed) {
             return;
         }
-        const keys = Array.from(state.dirty);
-        state.dirty.clear();
+        const due = state.dirty;
+        state.dirty = new Map();
         const visible = visibleKeys();
-        keys.forEach(function (key) {
-            // A desktop nobody looks at is laid out when it is shown.
-            if (visible.indexOf(key) >= 0) {
+        due.forEach(function (hidden, key) {
+            const s = state.surfaces.get(key);
+            const seen = visible.indexOf(key) >= 0;
+            // The desktops of an activity not in use wait until they are shown, whatever asks.
+            if (seen || (hidden && !!s && s.activity === activityNow())) {
                 try {
-                    layout(state.surfaces.get(key));
+                    layout(s, seen);
                 } catch (e) {
                     log("could not lay out " + key + ": " + e);
                 }
@@ -1492,7 +1615,10 @@ export function create(env) {
             + short.join("; "));
     }
 
-    function layout(s) {
+    // `seen` says whether a screen shows the surface. While none does, a pass that would float a
+    // window for want of room writes nothing, and waits until one does: no window is found
+    // floating that nobody saw give way.
+    function layout(s, seen) {
         if (!s || !state.on || !state.settings.auto) {
             return;
         }
@@ -1519,6 +1645,9 @@ export function create(env) {
         const gaps = state.settings.gaps;
         noteJoins(s);
         const p = plan(s, area);
+        if (!seen && p.out.some(function (id) { return !state.records.get(id).outOfRoom; })) {
+            return;
+        }
         keepTrades(s, p.order, p.list);
         p.list.forEach(function (id) {
             const rec = state.records.get(id);
@@ -1545,7 +1674,7 @@ export function create(env) {
                 s.cells.push({id: rec.id, rect: cellRects[k]});
                 rec.laidFor = needOf(rec);
                 if (!keepsSlot(rec) && !drag.busy(rec)) {
-                    place(rec, p.rects[k]);
+                    place(rec, p.rects[k], seen);
                 }
             }
         }
@@ -1607,7 +1736,15 @@ export function create(env) {
     // Every write of the engine's goes through here, and the last one is kept: see `place`. What
     // the compositor makes of the window inside the write -- X11's change -- is the write landing
     // (`writing`, `geometryChanged`).
+    //
+    // A window that never answered being maximized (`overdue`) is asked to be restored first: its
+    // application answers the last it was asked, and would end up maximized at the size written
+    // here (seen in tests/engine_harness.mjs, `maximizedNever`).
     function write(rec, rect) {
+        if (rec.overdue) {
+            rec.overdue = false;
+            rec.w.setMaximize(false, false);
+        }
         rec.written = rect;
         rec.writing = true;
         try {
@@ -1620,30 +1757,46 @@ export function create(env) {
     // The target is stored before the write: on X11 the change arrives inside it.
     //
     // A window already where it is to go is not written to -- unless the engine's last write sent
-    // it somewhere else. On Wayland that write may still be on its way: the window reads as where
-    // it was until it lands, and when it lands the window is taken as settled where it should not
-    // be. Seen in the sandbox (scripts/sandbox.sh), under load: a window tiled again and closed a
-    // few milliseconds later left its neighbour at the smaller zone it had for three windows, for
-    // good, because the way back to the zone for two was skipped as "already there".
+    // it somewhere else, or it may be maximized there still (`overdue`). On Wayland that write may
+    // still be on its way: the window reads as where it was until it lands, and when it lands the
+    // window is taken as settled where it should not be. Seen in the sandbox (scripts/sandbox.sh),
+    // under load: a window tiled again and closed a few milliseconds later left its neighbour at
+    // the smaller zone it had for three windows, for good, because the way back to the zone for
+    // two was skipped as "already there".
     //
     // Within TOLERANCE counts as there only where it also holds what the window needs: room is made
     // to the pixel (`G.fit`), and a zone that moved by a pixel or two to give a window its minimum
     // has to be written, or the window would stay those pixels short of it.
-    function place(rec, rect) {
+    //
+    // A window sent to its zone while nobody saw it (`unseen`), and not there as a screen shows it,
+    // is sent again at once, once: its application did not take the size, and did not move the
+    // window either, which is what `stillThere` would take it for a moment later.
+    function place(rec, rect, seen) {
         const need = needsOf(rec);
         if (rec.target && G.near(rec.target, rect) && G.holds(rec.target, need)) {
+            if (seen && rec.unseen) {
+                rec.unseen = "";
+                if (!G.near(G.rectOf(rec.w.frameGeometry), rect)) {
+                    send(rec);
+                    return;
+                }
+            }
             stillThere(rec);
             return;
         }
         rec.target = rect;
         anotherZone(rec);
-        const elsewhere = !!rec.written && !G.near(rec.written, rect);
+        const elsewhere = rec.overdue || (!!rec.written && !G.near(rec.written, rect));
         const frame = G.rectOf(rec.w.frameGeometry);
         if (!elsewhere && G.near(frame, rect) && G.holds(frame, need)) {
             rec.landing = false;
             return;
         }
-        send(rec);
+        if (seen) {
+            send(rec);
+        } else {
+            sendUnseen(rec);
+        }
     }
 
     // The window written to its zone, and looked at once it is still: whatever it does until then
@@ -1652,6 +1805,7 @@ export function create(env) {
     // (`landing`), and may land later still under load (`reassert`), the window reading meanwhile
     // as where it was when written (`sentFrom`).
     function send(rec) {
+        rec.unseen = "";
         rec.inside = false;
         rec.landing = true;
         rec.answering = true;
@@ -1663,8 +1817,44 @@ export function create(env) {
         lookAgain(rec);
     }
 
+    // The same for a window on a desktop no screen shows, which is not waited for, looked at once
+    // still, or counted as one that moves itself: what an application does with a size it is given
+    // while its window is not drawn is its own affair. On Wayland one of Qt's went to its new
+    // corner with its old size and never took the new one, and a GTK 3 one took nothing until its
+    // desktop was shown (measured in the sandbox's screens scenario). So the window is drawn for a
+    // moment first (`env.draw`), though nobody sees it: then each took corner and size together,
+    // within 21 ms (measured in a nested KWin 6.8.4; both are in
+    // docs/integrations/kde-plasma-kwin-scripting.md). One that takes nothing all the same is
+    // written again as its desktop is shown (`place`).
+    function sendUnseen(rec) {
+        rec.unseen = "sent";
+        rec.landing = false;
+        rec.answering = false;
+        rec.sentFrom = G.rectOf(rec.w.frameGeometry);
+        if (env.draw) {
+            env.draw(rec.w);
+        }
+        write(rec, rec.target);
+    }
+
+    // Whether a window written while nobody saw it is at its new corner with its old size
+    // (`sendUnseen`): neither where it was nor where it is to be.
+    function lostSize(rec) {
+        const was = rec.sentFrom;
+        const to = rec.target;
+        if (!rec.unseen || !was || !to || sameSize(was, to) || sameCorner(was, to)) {
+            return false;
+        }
+        const frame = G.rectOf(rec.w.frameGeometry);
+        return sameSize(frame, was) && sameCorner(frame, to);
+    }
+
     function geometryChanged(rec) {
-        if (state.disposed || drag.geometryChanged(rec)) {
+        if (state.disposed) {
+            return;
+        }
+        if (drag.geometryChanged(rec)) {
+            countPutOff();
             return;
         }
         if (isPanel(rec.w)) {
@@ -1683,6 +1873,16 @@ export function create(env) {
         if (!rec.target) {
             if (rec.outOfRoom) {
                 shrunk(rec);
+            }
+            return;
+        }
+        // A size lost is not the window's doing: it goes back where it was, once, until its desktop
+        // is shown. Left at its new corner, a window that was wider than its zone had its middle on
+        // the next screen, and was gone from its own, on a desktop the other one did not show.
+        if (lostSize(rec)) {
+            if (rec.unseen !== "back") {
+                rec.unseen = "back";
+                write(rec, rec.sentFrom);
             }
             return;
         }
@@ -1904,8 +2104,17 @@ export function create(env) {
     // the corner). An X11 window put somewhere else is not answering its zone, and one larger than
     // it covers its neighbours.
     function cornered(frame, zone) {
-        return Math.abs(frame.x - zone.x) <= G.TOLERANCE && Math.abs(frame.y - zone.y) <= G.TOLERANCE
+        return sameCorner(frame, zone)
             && frame.width <= zone.width + G.TOLERANCE && frame.height <= zone.height + G.TOLERANCE;
+    }
+
+    function sameCorner(a, b) {
+        return Math.abs(a.x - b.x) <= G.TOLERANCE && Math.abs(a.y - b.y) <= G.TOLERANCE;
+    }
+
+    function sameSize(a, b) {
+        return Math.abs(a.width - b.width) <= G.TOLERANCE
+            && Math.abs(a.height - b.height) <= G.TOLERANCE;
     }
 
     function where(r) {
@@ -1923,12 +2132,19 @@ export function create(env) {
         // nothing: a landing later than that is not measured, but a burst of windows at login is
         // where one would come. After that, a write that brought no change at all is answered by
         // where the window is -- an X11 write the window answers with the very rectangle it had
-        // brings none -- and the log line says how long it was waited for.
-        if (rec.landing && !rec.waited) {
+        // brings none -- and the log line says how long it was waited for. A window asked to be
+        // maximized (`maximize`) is waited for in the same way.
+        if ((rec.landing || rec.maximizing) && !rec.waited) {
             rec.waited = true;
-            log("the write to " + nameOf(rec) + " has brought no change in " + (now() - rec.sentAt)
+            log((rec.maximizing ? "maximizing " : "the write to ") + nameOf(rec)
+                + " has brought no change in " + (now() - rec.sentAt)
                 + " ms: it is looked at once more before anything is counted");
             lookAgain(rec);
+            return;
+        }
+        if (rec.maximizing) {
+            giveUp(rec);
+            settle(rec, false);
             return;
         }
         rec.landing = false;
@@ -2047,6 +2263,7 @@ export function create(env) {
         stopQuiet();
         state.records.forEach(function (rec) {
             untarget(rec);
+            giveUp(rec);
             forgetRoom(rec);
         });
         if (was) {
@@ -2260,11 +2477,7 @@ export function create(env) {
         if (keepsSlot(rec) || !output || R.screenIgnored(state.settings, String(output.name))) {
             return;
         }
-        const desktops = listOf(w.desktops);
-        const shown = currentDesktopFor(output);
-        const desktop = desktops.find(function (d) {
-            return !!shown && String(d.id) === String(shown.id);
-        }) || desktops[0] || shown;
+        const desktop = shownOf(w, output) || listOf(w.desktops)[0] || currentDesktopFor(output);
         const area = areaFor(output, desktop);
         if (!area) {
             return;
@@ -3023,49 +3236,128 @@ export function create(env) {
     // ------------------------------------------------------------------- where a window let go
     // after a drag goes (`core.dropped`)
 
-    function moveDesktop(rec, desktopId) {
-        const desktop = desktopWithId(desktopId);
-        const on = listOf(rec.w.desktops).some(function (d) { return String(d.id) === desktopId; });
-        if (desktop && !on) {
-            rec.w.desktops = [desktop];
+    // A rectangle moved in by as little as puts its middle on a screen, at the size it has: the
+    // compositor has a window on the screen its middle is on. One pixel inside the edge at least,
+    // so that a frame rounded to whole pixels is not over it again.
+    function ontoScreen(rect, output) {
+        const screen = G.rectOf(output.geometry);
+        const into = function (from, extent, first, length) {
+            const middle = from + extent / 2;
+            if (middle >= first && middle < first + length) {
+                return from;
+            }
+            const held = Math.min(Math.max(middle, first + 1), first + length - 2);
+            return Math.round(held - extent / 2);
+        };
+        return {x: into(rect.x, rect.width, screen.x, screen.width),
+                y: into(rect.y, rect.height, screen.y, screen.height),
+                width: rect.width, height: rect.height};
+    }
+
+    // A window taken to a surface shown on another screen than the one the compositor has it on, or
+    // on another desktop. The new desktop is added, the window moved there at the size it has, and
+    // the desktop it leaves taken away last: so it is on a desktop its screen shows all the way,
+    // and stays the active window (measured in a nested KWin 6.8.4:
+    // docs/integrations/kde-plasma-kwin-scripting.md). A window on every desktop keeps that. The
+    // move lands inside the write, or a moment later at a fractional scale, where the size it has
+    // can come out a pixel off once rounded, and the compositor then asks the application for it
+    // (read in KWin 6.7.5's and 6.8.4's source, `XdgSurfaceWindow::moveResizeInternal`). So where
+    // the window is going, and the desktop it leaves for it, are kept until it is there (`bound`,
+    // `arrived`).
+    //
+    // The desktop it leaves is the one its screen shows, or, where that shows none of its own, the
+    // last of them: the one the compositor put it on as it was dragged, which it adds at the end.
+    // A window is on such a screen when it is dragged back before its application has answered
+    // being maximized: the compositor goes by the screen of the frame it has asked for, and leaves
+    // the window on the desktop it had there (measured in the sandbox's screens scenario; read,
+    // as the order of the desktops is, in KWin 6.7.5's and 6.8.4's source,
+    // `Window::finishInteractiveOutputChange`). Not the first of them, by which `placeOf` counts a
+    // window: one on two desktops lost the one it was to stay on (seen in
+    // tests/engine_harness.mjs, `backUnanswered`).
+    //
+    // False, with nothing moved, for a window that does not take the desktop: a window rule that
+    // holds it to another is applied inside the write (read in KWin 6.7.5's and 6.8.4's source,
+    // `Window::setDesktops`), and moved all the same it would be on a screen that does not show
+    // the desktop it stays on.
+    function bring(rec, s) {
+        const w = rec.w;
+        const output = outputNamed(s.output);
+        const desktop = desktopWithId(s.desktop);
+        if (!output || !desktop) {
+            return false;
+        }
+        const on = listOf(w.desktops);
+        const added = w.onAllDesktops !== true && !isOn(w, desktop);
+        const left = added ? shownOf(w, w.output) || on[on.length - 1] : null;
+        rec.bringing = true;
+        try {
+            if (added) {
+                w.desktops = on.concat([desktop]);
+                if (!isOn(w, desktop)) {
+                    return false;
+                }
+            }
+            rec.bound = {output: s.output, leaves: left ? String(left.id) : ""};
+            if (!onOutput(w, s.output)) {
+                write(rec, ontoScreen(G.rectOf(w.frameGeometry), output));
+            }
+        } finally {
+            rec.bringing = false;
+        }
+        if (onOutput(w, s.output)) {
+            arrived(rec);
+        }
+        return true;
+    }
+
+    // The end of a window's way to a screen (`bring`): there, it is taken off the desktop it left.
+    // Any other change of its screen, desktops or activities ends that way too, wherever it is.
+    function arrived(rec) {
+        const way = rec.bound;
+        rec.bound = null;
+        if (!way || !way.leaves || !onOutput(rec.w, way.output)) {
+            return;
+        }
+        rec.bringing = true;
+        try {
+            rec.w.desktops = listOf(rec.w.desktops).filter(function (d) {
+                return String(d.id) !== way.leaves;
+            });
+        } finally {
+            rec.bringing = false;
         }
     }
 
-    // A tiled window let go over another tiled window takes that one's place, and the other takes
-    // its own -- across screens too.
-    function swapWith(a, b) {
-        const sa = state.surfaces.get(a.key);
-        const sb = state.surfaces.get(b.key);
-        if (!sa || !sb) {
-            return;
+    // The place in a surface's order whose zone is under a point, in the layout it has for one more
+    // window; the last one where that is the new zone, or nothing is tiled there. A point outside
+    // the zones -- in the gap around them, or on a panel -- counts as the nearest edge of them.
+    function positionAt(s, point) {
+        const area = areaOf(s.output, s.desktop);
+        const list = members(s);
+        if (!area || !list.length) {
+            return s.order.length;
         }
-        untarget(a);
-        untarget(b);
-        if (sa === sb) {
-            swapInOrder(sa, a.id, b.id);
-            schedule(sa.key);
-            return;
-        }
-        const i = sa.order.indexOf(a.id);
-        const j = sb.order.indexOf(b.id);
-        if (i < 0 || j < 0) {
-            return;
-        }
-        sa.order[i] = b.id;
-        sb.order[j] = a.id;
-        a.key = sb.key;
-        b.key = sa.key;
-        moveDesktop(a, sb.desktop);
-        moveDesktop(b, sa.desktop);
-        schedule(sa.key);
-        schedule(sb.key);
+        const gaps = state.settings.gaps;
+        const box = G.inner(area, gaps);
+        const tree = treeOf(s, arrangementOf(s), list.length + 1, box);
+        const k = G.hit(G.cells(tree, area, gaps), G.heldIn(box, point));
+        return k >= 0 && k < list.length ? s.order.indexOf(list[k]) : s.order.length;
+    }
+
+    // A window let go on another screen, and taken there (`bring`), joins its layout, in the zone
+    // under the pointer: the windows there make room for it.
+    function joinAt(rec, s, point) {
+        takeOut(rec);
+        rec.key = s.key;
+        rec.outOfRoom = false;
+        s.order.splice(positionAt(s, point), 0, rec.id);
+        schedule(s.key);
     }
 
     // The tiled window under a point. None on a screen kept out of the tiling, whose cells are
     // the ones it had before it was: a layout stops there without forgetting them.
     function memberAt(point, except) {
-        const output = outputAt(point);
-        const s = output ? surfaceOfOutput(output) : null;
+        const s = surfaceAt(point);
         if (!s || ignored(s)) {
             return null;
         }
@@ -3075,49 +3367,128 @@ export function create(env) {
         return cell ? state.records.get(cell.id) || null : null;
     }
 
-    // A window let go after a drag. At the top edge (`maximize`) it is maximized -- a tiled window
-    // keeps its place in the layout, on the screen it was let go on, and takes it again when it is
-    // restored (`keepsSlot`). Over a zone it is put there and floats -- a tiled window that came by
-    // Shift leaves the tiling. Anywhere else a tiled window swaps with the tiled window under the
-    // cursor or goes back to its place, and a floating one stays where it was let go. A tiled
-    // window in no layout where it comes from -- on a screen kept out of the tiling -- has no place
-    // to swap or go back to, so it is counted where it was let go, as a floating one is.
+    // A window let go after a drag. The screen under the pointer is the one it goes to, as the zone
+    // under the pointer is within a screen. The compositor goes by the window's middle, and with
+    // the two apart, and a desktop of its own on each screen, a window left to that was let go onto
+    // a desktop no screen showed, or maximized on the screen it was dragged from (measured in the
+    // sandbox's screens scenario). So the window is taken there first (`bring`).
+    //
+    // At the top edge (`maximize`), offered only to a window that can be maximized (`topAt` in
+    // drag.mjs), it is maximized: a tiled one keeps its place in the layout there, and takes it
+    // again when it is restored (`keepsSlot`). Over a zone it is put there and floats -- a tiled
+    // window that came by Shift leaves the tiling -- with its middle kept on that screen where it
+    // is larger than a zone at the edge between two.
+    //
+    // Anywhere else, a window that asks to tile joins the layout of the screen it is let go on
+    // (`joinAt`): from the tiling, from waiting for room, or from a screen kept out of the tiling.
+    // On its own screen a tiled window swaps with the tiled window under the pointer or goes back
+    // to its place, and one that waits for room, or whose screen is kept out of the tiling, stays
+    // on it. On a screen kept out of the tiling a tiled window goes back where it came from, while
+    // that is on show: with its own screen on another desktop by then, it would be gone from under
+    // the person's hand. Any other window stays where it was let go, and is counted there.
+    //
+    // One that does not take the desktop of the screen it is let go on (`bring`) goes back to its
+    // own, wherever it was let go there: left on that screen, nobody would see it.
+    //
+    // The windows it leaves close up at once, though its screen went to another desktop while it
+    // was held and nobody sees them: the compositor is done with a window let go, as it is not
+    // with one it takes to another screen by itself (`resettle`).
     function dropped(rec, drop) {
         if (state.disposed || !state.on || !state.records.has(rec.id)) {
             return;
         }
         untarget(rec);
-        const from = rec.key;
+        rec.bound = null;
+        giveUp(rec);
+        const auto = state.settings.auto;
+        const home = rec.key ? state.surfaces.get(rec.key) : null;
+        const here = surfaceAt(drop.cursor);
+        const joins = auto && wanted(rec) === "tile" && !!here && here !== home && !ignored(here);
+        schedule(rec.key, true);
+        if (here && (drop.maximize || drop.zone || joins) && !bring(rec, here)) {
+            if (home) {
+                bring(rec, home);
+            }
+            resettle(rec, false);
+            return;
+        }
         if (drop.maximize) {
-            rec.w.setMaximize(true, true);
-            settle(rec, false);
-            schedule(from);
+            maximize(rec);
+            resettle(rec, false);
             return;
         }
         if (drop.zone) {
             rec.w.setMaximize(false, false);
-            write(rec, G.atLeast(drop.zone, needsOf(rec)));
+            const zone = G.atLeast(drop.zone, needsOf(rec));
+            const output = outputAt(drop.cursor);
+            write(rec, output ? ontoScreen(zone, output) : zone);
             // Put there by the person's hand, a window waiting for room waits no more: it floats as
             // a window floated by hand does.
-            if (state.settings.auto && (kindOf(rec) === "tile" || rec.outOfRoom)) {
+            if (auto && (kindOf(rec) === "tile" || rec.outOfRoom)) {
                 rec.override = "float";
                 rec.outOfRoom = false;
                 holdAbove(rec, "float");
             }
-            settle(rec, false);
-            schedule(from);
+            resettle(rec, false);
             return;
         }
-        const home = from ? state.surfaces.get(from) : null;
-        if (state.settings.auto && !!home && isMember(rec, home)) {
+        if (joins) {
+            joinAt(rec, here, drop.cursor);
+            return;
+        }
+        if (auto && !!home && isMember(rec, home) && visibleKeys().indexOf(home.key) >= 0) {
+            bring(rec, home);
             const other = memberAt(drop.cursor, rec.id);
             if (other) {
-                swapWith(rec, other);
+                swapInOrder(home, rec.id, other.id);
             }
-            schedule(rec.key);
+            schedule(home.key);
             return;
         }
-        settle(rec, false);
+        if (auto && wanted(rec) === "tile" && !!home && here === home) {
+            bring(rec, home);
+        }
+        resettle(rec, false);
+    }
+
+    // The end of a resize: the window takes its zone on the surface the resize began on (`key`),
+    // whose lines the edge moved. An edge pulled far enough takes the window's middle across, and
+    // the compositor then has it on the other screen, and on the desktop that one shows (read in
+    // KWin 6.7.5's and 6.8.4's source, `Window::finishInteractiveOutputChange`). Nobody means that
+    // by a resize, and it would leave the lines it moved to the windows it left, so it is brought
+    // home first, while that is on show. One put on a desktop no screen shows meanwhile is counted
+    // there instead (`countPutOff`).
+    function resized(rec, key) {
+        untarget(rec);
+        const home = state.surfaces.get(key);
+        const seen = outputs().some(function (o) { return shownOf(rec.w, o) !== null; });
+        if (home && seen && visibleKeys().indexOf(key) >= 0) {
+            bring(rec, home);
+        }
+        schedule(key);
+    }
+
+    // A window maximized at the top edge. Until its program answers it is held as maximized
+    // (`keepsSlot`), which it says itself only then; X11's answer comes inside the call. With no
+    // answer it is waited for as a write is (`reassert`), and no longer.
+    function maximize(rec) {
+        rec.maximizing = true;
+        rec.overdue = false;
+        rec.waited = false;
+        rec.sentAt = now();
+        rec.w.setMaximize(true, true);
+        if (rec.maximizing) {
+            lookAgain(rec);
+        }
+    }
+
+    // One waited for no longer is laid out as any other, and may answer still: the compositor goes
+    // on asking for it, through a drag too (read in KWin 6.7.5's and 6.8.4's source,
+    // `Window::updateInteractiveMoveResize`). So it is taken back before the engine's next write to
+    // the window (`overdue`, `write`). One the engine writes nothing to is left to answer.
+    function giveUp(rec) {
+        rec.overdue = rec.overdue || rec.maximizing;
+        rec.maximizing = false;
     }
 
     // A window let go where it was taken: Esc to the drag, which changed nothing. A tiled window
@@ -3146,15 +3517,18 @@ export function create(env) {
     // the activity first puts each screen on the desktop it last showed there (read in KWin
     // 6.7.5's source, `Activities::slotCurrentChanged`). A window that is counted somewhere else
     // after it -- one on two desktops, now shown on the other, or one on every activity -- did not
-    // arrive anywhere new, so it goes at the end rather than where a new window goes.
+    // arrive anywhere new, so it goes at the end rather than where a new window goes. A window in
+    // the person's hand is counted as its drag ends (`settle`). One on its way to a screen that is
+    // gone (`bound`) goes there no more: it would be counted on that screen again once it is back.
     function flushPlaces() {
         if (state.disposed || !state.settings) {
             return;
         }
         state.records.forEach(function (rec) {
-            if (!drag.busy(rec)) {
-                settle(rec, false);
+            if (rec.bound && !outputNamed(rec.bound.output)) {
+                rec.bound = null;
             }
+            settle(rec, false);
         });
         scheduleVisible();
     }
@@ -3241,9 +3615,12 @@ export function create(env) {
             }
             drag.forget(rec);
             takeOut(rec);
+            // The others close up at once, on a desktop no screen shows too (`schedule`).
+            schedule(rec.key, true);
             // An X11 window hidden and shown again goes, and comes back as a new window with an
             // id of its own, so nothing is kept for it.
             state.due.delete(rec.id);
+            state.putOff.delete(rec.id);
             state.records.delete(rec.id);
             state.focus = state.focus.filter(function (id) { return id !== rec.id; });
             // A window that goes keeps nothing of the engine's: its keep-above is not given back
@@ -3337,6 +3714,7 @@ export function create(env) {
         commitTick: function () {
             if (!state.disposed) {
                 drag.commitTick();
+                countPutOff();
             }
         },
 

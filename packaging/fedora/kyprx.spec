@@ -9,7 +9,7 @@
 # KyprX's own COPR (the two specs beside this one).
 
 Name:           kyprx
-Version:        0.3.2
+Version:        0.3.3
 Release:        1%{?dist}
 Summary:        KDE-Native Hyprland Experience
 
@@ -89,6 +89,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/org.cyberbessa.KyprX.
 %{_metainfodir}/org.cyberbessa.KyprX.metainfo.xml
 
 %changelog
+* Tue Dec 22 2026 cyberbessa <grdz441yj@mozmail.com> - 0.3.3-1
+- A tiled window dragged to the other screen joins it where it is let go, and desktops out of sight close up as windows leave them
+
 * Tue Dec 22 2026 cyberbessa <grdz441yj@mozmail.com> - 0.3.2-1
 - Hidden title bars and the window outline work again with Klassy 6.7.4, which it now needs, and terminals keep their place when tiled on Plasma 6.8
 

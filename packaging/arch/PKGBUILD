@@ -16,7 +16,7 @@
 # installed is too old.
 
 pkgname=kyprx
-pkgver=0.3.2
+pkgver=0.3.3
 pkgrel=1
 pkgdesc="KDE-Native Hyprland Experience"
 arch=('any')

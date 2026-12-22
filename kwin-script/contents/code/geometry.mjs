@@ -128,6 +128,17 @@ export function contains(rect, point) {
         && point.y >= rect.y && point.y < rect.y + rect.height;
 }
 
+export function middleOf(rect) {
+    return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+}
+
+// A point held inside a rectangle: the point itself where the rectangle has it (`contains`), and
+// the nearest of the rectangle's pixels where it does not.
+export function heldIn(rect, point) {
+    return {x: Math.min(Math.max(point.x, rect.x), rect.x + rect.width - 1),
+            y: Math.min(Math.max(point.y, rect.y), rect.y + rect.height - 1)};
+}
+
 // Whether `rect` lies inside `zone`: no edge of it more than TOLERANCE past the zone's.
 export function inside(rect, zone) {
     return !!rect && !!zone && rect.x >= zone.x - TOLERANCE && rect.y >= zone.y - TOLERANCE

@@ -13,10 +13,10 @@
 // arming: they go when Shift is let go. A drag that starts with the cursor in the band, above it
 // or beside it -- a maximized window taken anywhere on its title bar -- arms only once the cursor
 // has gone below the band and come back up into it, or its first motion down would arm it. A
-// tiled window with automatic tiling shows nothing without Shift -- let go over another tiled
-// window it swaps with it, anywhere else it goes back to its place -- and the zones and the
-// selector at once with it; automatic tiling switched off during its drag makes that drag a free
-// one (`tiledNow`).
+// tiled window with automatic tiling shows nothing without Shift -- let go on its own screen, it
+// swaps with the tiled window under the cursor or goes back to its place, and on another screen it
+// joins the layout there -- and the zones and the selector at once with it; automatic tiling
+// switched off during its drag makes that drag a free one (`tiledNow`).
 //
 // No compositor script can read a modifier key, so Shift is read from what the compositor does
 // with it: holding Shift during a drag makes KWin draw its own outline of a tile, a window that
@@ -66,9 +66,15 @@
 // more. Back where it started means Esc, and the drag does nothing more -- the engine looks again
 // at a tiled window its application had moved out of its zone before it was taken
 // (`droppedInPlace`). At the top edge, it is maximized. Over a zone, it is put there and floats.
-// Anywhere else, a tiled window in a layout swaps with the tiled window under the cursor or goes
-// back to its place, and any other window is counted where it is let go (`engine.mjs`,
-// `dropped`).
+// Anywhere else, one that asks to tile joins the layout of the screen it is let go on, or, on its
+// own, swaps with the tiled window under the cursor or goes back to its place, and any other window
+// is counted where it is let go (`engine.mjs`, `dropped`).
+//
+// **A window is let go where the cursor is, or, dragged by a finger, where its middle is.** A drag
+// by touch leaves the cursor where it was before it (measured in a nested KWin 6.8.4), which can be
+// on the other screen or at a top edge, and no script is told where the finger is. So a drag the
+// cursor takes no part in (`pointed`) ends at the middle of the window (`middle`), which is what
+// the compositor goes by, and is neither offered the top edge nor maximized there (`topAt`).
 //
 // **A resize moves dividers.** Each edge the window's frame moved takes the divider on that side
 // of its zone with it, held by MIN_SHARE and by what the neighbours need; the neighbours follow
@@ -78,7 +84,8 @@
 // ended a resize at once, at the size pulled to, and the size put back arrived 6 to 7 ms after
 // (both measured; a moved window was already back where it started when its drag ended). So the
 // decision waits for the window's next `frameGeometryChanged`, up to 300 ms: back to the snapshot
-// is Esc, and the dividers and the neighbours go back too; anything else is kept. A drag that took
+// is Esc, and the dividers and the neighbours go back too; anything else is kept, and the window
+// takes its zone again, on the screen it was resized on (`engine.mjs`, `resized`). A drag that took
 // a window out of maximization waits the same way before it is judged: at
 // `interactiveMoveResizeStarted` its `maximizeMode` still says maximized (measured: 3). Esc counts
 // only on its own -- with Meta still held from a Meta and right-button resize the key is Meta+Esc,
@@ -105,7 +112,8 @@
 //
 // `cursorPosChanged` is listened to only while a window moves: the selector's thumbnails, the
 // zones and the top edge are hit-tested in JavaScript against the cursor, since the overlays let
-// every click and every hover through to the windows below them.
+// every click and every hover through to the windows below them. That it came at all is how a drag
+// with the cursor is told from one by a finger.
 
 import * as G from "./geometry.mjs";
 
@@ -175,6 +183,7 @@ export function create(env, core) {
 
     function onCursor() {
         if (!s.disposed && s.move) {
+            s.move.pointed = true;
             refresh();
         }
     }
@@ -241,9 +250,12 @@ export function create(env, core) {
     // TOP_EDGE of the top of the usable area of the screen under the cursor, while the person's
     // own setting for the top edge is on, for a window that can be maximized -- and not for a
     // window the tiling never takes while Shift holds it, which is KWin's own tiling. On a screen
-    // kept out of the tiling too: the compositor's own top edge is off there as well.
+    // kept out of the tiling too: the compositor's own top edge is off there as well. And only once
+    // the cursor has moved with the window (`pointed`): resting at a top edge while a finger drags
+    // it, it says nothing of where the window goes.
     function topAt(cursor, m) {
-        if ((m.never && m.latch) || !core.maximizeAtTop() || m.rec.w.maximizable === false) {
+        if (!m.pointed || (m.never && m.latch) || !core.maximizeAtTop()
+                || m.rec.w.maximizable === false) {
             return null;
         }
         const output = core.outputAt(cursor);
@@ -506,8 +518,7 @@ export function create(env, core) {
         if (c.kind === "resize") {
             core.adjust(c.key, c.slot, back ? c.had
                 : G.resized(c.tree, c.area, c.gaps, c.path, c.start, now, c.minOf));
-            core.untarget(c.rec);
-            core.schedule(c.key);
+            core.resized(c.rec, c.key);
         } else if (!back) {
             core.dropped(c.rec, c.drop);
         }
@@ -542,6 +553,12 @@ export function create(env, core) {
                 t.stop();
             }
         });
+    }
+
+    // Where a window let go by a finger is let go: its middle, on the screen the compositor has it
+    // on, which is the nearest one for a middle off every screen.
+    function middle(w) {
+        return G.heldIn(G.rectOf(w.output.geometry), G.middleOf(G.rectOf(w.frameGeometry)));
     }
 
     // A moved window let go: held against where it started, at once, or once the compositor has
@@ -602,7 +619,7 @@ export function create(env, core) {
                 s.move = {rec: rec, start: start, maximized: core.keepsSlot(rec), never: never,
                           tiled: !never && core.auto() && core.kindOf(rec) === "tile",
                           latch: s.outline, armed: false, outside: false, picked: new Map(),
-                          active: false, bars: new Map()};
+                          active: false, bars: new Map(), pointed: false};
                 listen(true);
                 refresh();
             } else if (w.resize === true) {
@@ -663,7 +680,7 @@ export function create(env, core) {
                     m.latch = true;
                 }
                 s.outline = false;
-                const cursor = core.cursor();
+                const cursor = m.pointed ? core.cursor() : middle(rec.w);
                 const top = topAt(cursor, m);
                 letGo(rec, m, {cursor: cursor, maximize: !!top,
                                zone: !top && zonesOn(m) ? zoneAt(cursor, m) : null});

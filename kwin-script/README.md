@@ -33,6 +33,7 @@ around it.
 | [`rules.mjs`](contents/code/rules.mjs) | yes: which windows are tiled, float or are left alone | nothing: the lists arrive in the answer |
 | [`ZoneOverlay.qml`](contents/ui/ZoneOverlay.qml) | yes: the zones and the selector, one window per screen | its title, `KyprX zones` |
 | [`NameWindow.qml`](contents/ui/NameWindow.qml) | yes: the name card, one window per screen | its title, `KyprX name` |
+| [`DrawnWindow.qml`](contents/ui/DrawnWindow.qml) | yes: a window nobody sees kept drawn for a moment, so that it takes the size it is given | nothing |
 | [`main.qml`](contents/ui/main.qml) | its connections to `Workspace` and `Options`, its timers, the windows per screen and `env` | every `DBusCall` (the service's `Report`, `Tiling`, `ShowCheatsheet`, `ShowWallpaper`, `ShowSettings`, `ToggleAutomaticTiling`), the handlers' `KyprX*` names, texts and keys, `scriptVersion` |
 | [`watcher.mjs`](contents/code/watcher.mjs) | no | all of it: the window reports the service reads |
 | [`metadata.json`](metadata.json) | no | the id, name, icon and version |
