@@ -9,7 +9,7 @@
 # KyprX's own COPR (the two specs beside this one).
 
 Name:           kyprx
-Version:        0.3.1
+Version:        0.3.2
 Release:        1%{?dist}
 Summary:        KDE-Native Hyprland Experience
 
@@ -35,7 +35,9 @@ Requires:       kwin
 Requires:       plasma-workspace
 Requires:       kf6-kconfig
 Requires:       hicolor-icon-theme
-Requires:       klassy
+# 6.7.4 gave new names to settings KyprX writes: an older one draws the outline and the buttons as
+# if nothing had been chosen.
+Requires:       klassy >= 6.7.4
 Requires:       kwin-effects-better-blur-dx
 Requires:       kwin-effects-geometry-change
 Requires:       plasma-smart-video-wallpaper-reborn >= 2.15.0
@@ -87,6 +89,9 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/org.cyberbessa.KyprX.
 %{_metainfodir}/org.cyberbessa.KyprX.metainfo.xml
 
 %changelog
+* Tue Dec 22 2026 cyberbessa <grdz441yj@mozmail.com> - 0.3.2-1
+- Hidden title bars and the window outline work again with Klassy 6.7.4, which it now needs, and terminals keep their place when tiled on Plasma 6.8
+
 * Wed Nov 18 2026 cyberbessa <grdz441yj@mozmail.com> - 0.3.1-1
 - Installs on Fedora 45, and the pages say how a system update stopped at a missing repository goes on
 

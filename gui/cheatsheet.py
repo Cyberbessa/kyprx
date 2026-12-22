@@ -212,27 +212,27 @@ CARD_FALLBACK = {"radius": 4.0, "thickness": 1.0}
 #: `role` is what to ask the palette for; `key` is a colour to read from config; `alpha` is the
 #: opacity key. A style missing from here draws nothing.
 OUTLINE_STYLES = {
-    "WindowOutlineNone": None,
-    "WindowOutlineCustomColor": {"key": "WindowOutlineCustomColorActive",
-                                 "alpha": "WindowOutlineCustomColorOpacityActive"},
-    "WindowOutlineCustomWithContrast": {"key": "WindowOutlineCustomColorActive",
-                                        "alpha": "WindowOutlineCustomWithContrastOpacityActive"},
-    "WindowOutlineAccentColor": {"role": QPalette.ColorRole.Highlight,
-                                 "alpha": "WindowOutlineAccentColorOpacityActive"},
-    "WindowOutlineAccentWithContrast": {"role": QPalette.ColorRole.Highlight,
-                                        "alpha": "WindowOutlineAccentWithContrastOpacityActive"},
+    "None": None,
+    "CustomColor": {"key": "WindowOutlineCustomColorActive",
+                    "alpha": "WindowOutlineCustomColorOpacityActive"},
+    "CustomWithContrast": {"key": "WindowOutlineCustomColorActive",
+                           "alpha": "WindowOutlineCustomWithContrastOpacityActive"},
+    "AccentColor": {"role": QPalette.ColorRole.Highlight,
+                    "alpha": "WindowOutlineAccentColorOpacityActive"},
+    "AccentWithContrast": {"role": QPalette.ColorRole.Highlight,
+                           "alpha": "WindowOutlineAccentWithContrastOpacityActive"},
     # Approximated. Klassy takes this one from the colour scheme too -- its
     # `WindowOutlineContrastFromColorScheme` defaults to true -- so the theme's own text colour is
     # the closest thing here that moves when the theme does.
-    "WindowOutlineContrast": {"role": QPalette.ColorRole.WindowText,
-                              "alpha": "WindowOutlineContrastOpacityActive"},
+    "Contrast": {"role": QPalette.ColorRole.WindowText,
+                 "alpha": "WindowOutlineContrastOpacityActive"},
     # Approximated, and the least of a guess of the three: a shadow is black.
-    "WindowOutlineShadowColor": {"colour": QColor(0, 0, 0),
-                                 "alpha": "WindowOutlineShadowColorOpacity"},
+    "ShadowColor": {"colour": QColor(0, 0, 0),
+                    "alpha": "WindowOutlineShadowColorOpacity"},
 }
 
 #: What Klassy uses when the file says nothing about the style. From the same schema.
-DEFAULT_OUTLINE_STYLE = "WindowOutlineContrast"
+DEFAULT_OUTLINE_STYLE = "Contrast"
 
 #: The overlay's title. The compositor is told where to put this window by matching on it, and the
 #: tiler is told to leave it alone by matching on it — so the daemon holds the same string, and the

@@ -38,7 +38,7 @@ TILING_OFF = "Tiling is switched off, so nothing on this tab is doing anything."
 TILING_OFF_DESK = ("KyprX is off this desk, so its tiling waits and nothing on this tab is doing "
                    "anything. Put my setup back, at the top of the window, brings it back.")
 #: The compositor keeps what it compiled of a script for the whole session and never reads the
-#: files again before the next login (`docs/modules/kwin-script.md` has the finding), so a newer
+#: files again before the next login (`docs/modules/kwin-script-changes.md` has the finding), so a newer
 #: KyprX's part of the compositor is not the one running until then. Two states say so, and each
 #: band says what that login does and no more.
 #:

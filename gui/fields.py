@@ -30,14 +30,14 @@ class Field:
     """One editable setting.
 
     `source` says which config the daemon should write it to, `group` which section within it.
-    The names and the value spellings come from the decoration's own preset file, which is
-    written by the installed version — upstream has since renamed some of these keys, so its
-    schema is the wrong thing to read.
+    The names and the value spellings are the ones the program reads today, checked against the
+    schema it installs. The decoration's are Klassy 6.7.4's, which renamed some of them: the daemon
+    answers in these whatever words the file is in (`klassy.Config`), so no other is known here.
 
-    `also` is for the decoration's paired keys. Several of its settings exist twice, once for the
-    active window and once for the inactive one, and its own dialog keeps them locked together by
-    default. Writing both from one control is the same promise with one row instead of two — the
-    alternative doubles this form for a distinction nobody wants to make.
+    `also` is for a setting the program keeps in two keys where one control is the honest one: the
+    outline's thickness, which Klassy reads from a second key while the button under the pointer
+    lends the ring its colour. What the control says is written to both, or the ring would change
+    thickness as the pointer reaches a button -- a distinction nobody asked for a second row about.
     """
 
     source: str
@@ -63,19 +63,19 @@ class Field:
 
 
 OUTLINE_STYLES = [
-    ("WindowOutlineNone", "None"),
-    ("WindowOutlineShadowColor", "Shadow colour"),
-    ("WindowOutlineContrast", "Contrast"),
-    ("WindowOutlineAccentColor", "Accent colour"),
-    ("WindowOutlineAccentWithContrast", "Accent with contrast"),
-    ("WindowOutlineCustomColor", "Custom colour"),
-    ("WindowOutlineCustomWithContrast", "Custom with contrast"),
+    ("None", "None"),
+    ("ShadowColor", "Shadow colour"),
+    ("Contrast", "Contrast"),
+    ("AccentColor", "Accent colour"),
+    ("AccentWithContrast", "Accent with contrast"),
+    ("CustomColor", "Custom colour"),
+    ("CustomWithContrast", "Custom with contrast"),
 ]
 
 #: The two of the seven that read a colour of ours. The decoration's own list, and the same pair
 #: `daemon/klassy.py` keeps -- written out here rather than asked for, because this is only ever
 #: used to decide which of two controls on this very page to fill in.
-OUTLINE_CUSTOM_STYLES = ("WindowOutlineCustomColor", "WindowOutlineCustomWithContrast")
+OUTLINE_CUSTOM_STYLES = ("CustomColor", "CustomWithContrast")
 
 #: The corner radius is the only number on this page that two things read, and it is the one
 #: people notice when they disagree: the decoration rounds the window and the blur effect rounds
@@ -87,14 +87,15 @@ CORNER_RADIUS_NOTE = "The blur's corner follows it, or the blur shows past the r
 #: `OUTLINE_CUSTOM_STYLES` and for the same job: deciding which of the rows on this page are doing
 #: anything, so the rest can be greyed instead of sitting there offering to set a value nothing
 #: reads.
-OUTLINE_ACCENT_STYLES = ("WindowOutlineAccentColor", "WindowOutlineAccentWithContrast")
+OUTLINE_ACCENT_STYLES = ("AccentColor", "AccentWithContrast")
 
 APPEARANCE_FIELDS = [
     ("Window", [
         Field("klassy", "Windeco", "WindowCornerRadius", "Corner radius", "float",
               0, 30, 0.5, " px", hint=CORNER_RADIUS_NOTE),
         Field("klassy", "WindowOutlineStyle", "WindowOutlineThickness", "Outline", "float",
-              0, 10, 0.25, " px", hint="How thick the ring around a window is."),
+              0, 10, 0.25, " px", hint="How thick the ring around a window is.",
+              also=["WindowOutlineThicknessColorized"]),
         Field("klassy", "WindowOutlineStyle", "WindowOutlineStyleActive", "Focused window",
               "choice", choices=OUTLINE_STYLES,
               hint="Where the ring around the window you are using takes its colour from."),

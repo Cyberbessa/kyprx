@@ -1,9 +1,10 @@
 # Smart Video Wallpaper Reborn, the video wallpaper plugin KyprX drives, for Fedora. KyprX needs
-# 2.15.0 or newer (wallpaper.VIDEO_PLUGIN_FIXED), and Fedora's own package and its author's
-# repository both carry older ones, so KyprX's COPR builds it -- under Fedora's own name, so that a
-# newer one from either supersedes this one when it arrives. Built without the optional compiled
-# part (BUILD_PLUGIN, the Day-Night cycle), which KyprX does not use: what is left is QML, noarch,
-# and does not have to follow Plasma's version -- the same as the release tarball.
+# 2.15.0 or newer (wallpaper.VIDEO_PLUGIN_FIXED). Fedora's own package is older, 2.9.0, and its
+# author's repository, which carries 2.17.0, is not one that KyprX's repository file names, so
+# KyprX's COPR builds it -- under the name both of them use, so that a newer one from either
+# supersedes this one. Built without the optional compiled part (BUILD_PLUGIN, the Day-Night cycle),
+# which KyprX does not use: what is left is QML, noarch, and does not have to follow Plasma's
+# version -- the same as the release tarball.
 
 %global plugin  luisbocanegra.smart.video.wallpaper.reborn
 

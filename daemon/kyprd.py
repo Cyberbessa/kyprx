@@ -236,6 +236,9 @@ class Daemon(ShortcutsPart, ProfilesPart, DefaultsPart, OffDeskPart, CopiesPart,
         #: The decoration's leftover group was found and could not be removed, and that was said.
         #: See `clear_stray_exceptions`.
         self._stray_held = False
+        #: The same for settings in words Klassy no longer reads: said once, in a dry run or when the
+        #: write failed. See `respell_klassy`.
+        self._respell_held = False
         #: The same for the decoration's list written in its long form: said once, in a dry run or
         #: when the write failed, rather than on every pass. See `compact_overrides`.
         self._compact_held = False

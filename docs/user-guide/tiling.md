@@ -272,10 +272,11 @@ Some applications move or resize their own window after it opens. A tiled window
 goes back to its zone once it has been still for a quarter to half a second. One that keeps doing
 it is put back three times in ten seconds at most; after that it is left where its application
 puts it, and tried again once it has been still for ten seconds. A window that answers its zone
-with a size of its own, in the zone's top left corner and no larger than the zone -- a terminal
-that sizes itself to whole characters -- keeps that size after one more try, for as long as it
-stays that size in that corner; moved or grown from there by its application, it is put back
-again. A window that grows bigger than its zone gets the room as above.
+with a size of its own, inside the zone -- a terminal that sizes itself to whole characters --
+keeps that size after one more try, in the zone's top left corner, for as long as it stays that
+size in that corner, and keeps it at once in the next zone it is given; moved or grown from there
+by its application, it is put back again. A window that grows bigger than its zone gets the room
+as above.
 
 None of this touches a window you are dragging or resizing, a maximised, full-screen or floating
 window, one you put in half the screen with the desktop's own quick-tile keys, or a window its

@@ -64,7 +64,12 @@ from __future__ import annotations
 #: made and removed for it was a stall of the screen each way, and the owner chose floating as
 #: what a desk gets unless somebody picks another. Nothing is migrated: absent, it reads as that
 #: already (`tiling.DEFAULTS`), and a desk that holds 0 keeps it.
-VERSION = 11
+#: 12: the names Klassy reads since 6.7.4 for what was declared already, with the outline taking a
+#: button's colour (`ColorizeWindowOutlineWithButton`) in the group it reads it in now; the outline's
+#: second thickness, `WindowOutlineThicknessColorized`, the same as its first; and a title bar 4
+#: above and below, what Klassy ships. Nothing is migrated here: a desk that holds the old names has
+#: them put right by `FolderPart.respell_klassy`.
+VERSION = 12
 
 #: What a window gets the first time it is seen. `state.Defaults` and `policy.Switches` both take
 #: their field values from here, so there is one place to change and no pair to keep in step.
@@ -207,18 +212,20 @@ _BUTTON_BEHAVIOUR = {
 SETTINGS: dict[str, dict[str, dict[str, object]]] = {
     "klassy": {
         "Windeco": {
-            #: A **static** style on purpose. The four Dynamic ones choose their minimise glyph
-            #: when they paint, from which screen edge the panel is on -- measured with the
-            #: decoration's own icon generator: KiteDynamic and KisweetDynamic exported different
-            #: icons from their static twins with the panel where it was -- so a default naming
-            #: one would look different from desk to desk. Material against MaterialCentered is
-            #: one glyph too: Material's minimise bar sits on the maximise square's baseline,
-            #: MaterialCentered's runs through the middle.
-            "ButtonIconStyle": "StyleMaterial",
+            #: A style whose minimise glyph is **fixed**, on purpose. `CairnDynamic`, the one the
+            #: decoration ships on, chooses it when it paints, from which screen edge the task
+            #: manager is on (`renderDynamicMinimizeIcon`, read in 6.7.4's source; measured with
+            #: 6.7.3's own icon generator, whose Dynamic styles exported different icons from their
+            #: static twins with the panel where it was) -- so a default naming it would look
+            #: different from desk to desk. The maximise glyph still follows an icons-only task
+            #: manager on the left or the right, in both. `Cairn` against `CairnCentered` is one
+            #: glyph too: Cairn's minimise bar sits on the maximise square's baseline,
+            #: CairnCentered's runs through the middle.
+            "ButtonIconStyle": "Cairn",
             #: The shape every measurement in `_BUTTON_BEHAVIOUR` was made on -- the pulled-in
             #: background, the hole at the corner -- so it is the shape those values are known
             #: to be right for.
-            "ButtonShape": "ShapeFullHeightRectangle",
+            "ButtonShape": "FullHeightRectangle",
             #: Mirrored into the blur effect's own radius by the Appearance tab, which is the one
             #: place it is set. The two are declared equal so a restore leaves them agreeing.
             "WindowCornerRadius": "7.5",
@@ -235,29 +242,6 @@ SETTINGS: dict[str, dict[str, dict[str, object]]] = {
             "BoldTitle": "false",
             "UnderlineTitle": "false",
             "DrawBackgroundGradient": "false",
-            #: The stretch of **window** outline beside whatever button the mouse is over takes
-            #: that button's colour: point at the close button and the line round the window goes
-            #: red with it. Not to be confused with the button's own outline, which is
-            #: `ShowOutline...` in `ButtonBehaviour` below; this session managed to confuse them
-            #: once already.
-            #:
-            #: Wanted, and it happens to be what the decoration ships, so this entry writes nothing
-            #: on a fresh install — it is here to say the opinion is deliberate rather than
-            #: inherited, and to carry the record below.
-            #:
-            #: **Turning it off does not fix the pixel at the corner, and this is the record that
-            #: it was tried.** The reasoning was good and the result was not: a screenshot of the
-            #: hovered close button's top-right corner had no orange pixel in it at all, although
-            #: the outline is orange, so the repaint was plainly happening there — and the one bad
-            #: pixel sat exactly where the repainted stretch would meet the rest. Measured after
-            #: switching it off: the pixel is still there.
-            #:
-            #: What that leaves is geometry, and the next thing to look at is that the outline is
-            #: **2.25 px thick over a corner of radius 2**. The bad pixel is not a different
-            #: colour, it is 35 % transparent — a hole letting the background through, three
-            #: pixels in from the edge, which is inside the outline's own stroke. A stroke wider
-            #: than the arc it follows passes over itself at the corner.
-            "ColorizeWindowOutlineWithButton": "true",
             "RoundAllCornersWhenNoBorders": "true",
             "DrawBorderOnMaximizedWindows": "false",
             #: **Leave this ON.** It decides what colour the decoration paints behind itself, and
@@ -275,14 +259,15 @@ SETTINGS: dict[str, dict[str, dict[str, object]]] = {
             #: decoration (`libbreezecommon/decorationcolors.cpp`,
             #: `generateDecorationPaletteGroup`) applies the opacity setting only when the
             #: scheme's `[WM] activeBackground` carries no alpha of its own **or** the flag for
-            #: that state is on. Nine of the twelve schemes this app ships, and Klassy's own
-            #: two, carry `activeBackground=r,g,b,191` -- a bar three quarters opaque, decided by
-            #: the scheme -- so with the flag off the slider is ignored, the active bar stays at
-            #: 75 %, and the decoration's own dialog greys the slider out with "Active opacity
-            #: set by colour scheme". Longive's scheme is opaque, and so is the monochrome pair's,
-            #: which is written that way rather than relying on this flag: a bar three quarters
-            #: opaque measured as a **third** tone in a scheme whose whole point is one, and a
-            #: scheme has to be right on a desk that is not running this app. The inactive flag is symmetry
+            #: that state is on. Nine of the twelve schemes this app ships carry
+            #: `activeBackground=r,g,b,191` -- a bar three quarters opaque, decided by the scheme
+            #: -- and Klassy's own two an alpha of 204, so with the flag off the slider is ignored,
+            #: the active bar stays at the scheme's 75 or 80 %, and the decoration's own dialog
+            #: greys the slider out with "Active opacity set by colour scheme". Longive's scheme is
+            #: opaque, and so is the monochrome pair's, which is written that way rather than relying
+            #: on this flag: a bar three quarters opaque measured as a **third** tone in a scheme
+            #: whose whole point is one, and a scheme has to be right on a desk that is not running
+            #: this app. The inactive flag is symmetry
             #: rather than measurement: every scheme seen here has an opaque `inactiveBackground`,
             #: so that slider applied already; the flag covers a scheme installed from elsewhere
             #: with an alpha on the inactive bar, and the dialog locks the pair anyway. A
@@ -300,8 +285,8 @@ SETTINGS: dict[str, dict[str, dict[str, object]]] = {
             #: know fails a check instead of writing nothing.
             #:
             #: Measured on the screen, with a dialog nobody manages over a backdrop switched between
-            #: two colours, the bar compared with the dialog's body: under Klassy Dark, whose active
-            #: bar carries alpha 191, the flag on left the bar opaque (it changed exactly as much as
+            #: two colours, the bar compared with the dialog's body: under a Klassy Dark whose active
+            #: bar carried alpha 191, the flag on left the bar opaque (it changed exactly as much as
             #: the body), off let a quarter of the backdrop through (3.93 times the body, 3.9
             #: predicted for 75 %), on again opaque. A stale name at 50 changed nothing; the right
             #: one at 50 let half through. **Under a colour of your own soaked in**, the scheme's
@@ -320,9 +305,9 @@ SETTINGS: dict[str, dict[str, dict[str, object]]] = {
             "ApplyOpacityToHeader": "false",
         },
         #: The decoration's own "Background & outline colours" opacity, which is one slider
-        #: governing the colour it gives a button's background and its outline. It ships at 60,
-        #: which makes a hovered button look half-there against a translucent title bar. At 100 the
-        #: button reads as a button.
+        #: governing the colour it gives a button's background and its outline. It ships at 85, and
+        #: below 100 a hovered button looks half-there against a translucent title bar -- seen at 60,
+        #: what it shipped at up to 6.7.3. At 100 the button reads as a button.
         #:
         #: Both states, because the decoration keeps this one twice like every other button
         #: setting, and a hovered button on an unfocused window is still a hovered button.
@@ -337,20 +322,45 @@ SETTINGS: dict[str, dict[str, dict[str, object]]] = {
         #: the keys none of this writes anything -- `declared.write_declared` compares against the
         #: value that applies, shipped default included.
         "TitleBarSpacing": {
-            "TitleBarTopMargin": "3.6",
-            "TitleBarBottomMargin": "3.6",
+            "TitleBarTopMargin": "4",
+            "TitleBarBottomMargin": "4",
             "TitleBarLeftMargin": "0",
             "TitleBarRightMargin": "0",
             "TitleSidePadding": "4",
         },
         "WindowOutlineStyle": {
+            #: The same thickness twice: the second is the one it has while a button lends it its
+            #: colour, and it ships at 2 whatever the first is. See `klassy.THICKNESS_KEYS`.
             "WindowOutlineThickness": "2.25",
-            "WindowOutlineStyleActive": "WindowOutlineCustomColor",
+            "WindowOutlineThicknessColorized": "2.25",
+            "WindowOutlineStyleActive": "CustomColor",
             "WindowOutlineCustomColorActive": "255,152,8",
             "WindowOutlineCustomColorOpacityActive": "100",
-            "WindowOutlineStyleInactive": "WindowOutlineContrast",
+            "WindowOutlineStyleInactive": "Contrast",
             "WindowOutlineCustomColorInactive": "255,152,8",
             "WindowOutlineAccentColorOpacityActive": "100",
+            #: The **window**'s outline takes the colour of whatever button the mouse is over: point
+            #: at the close button and the line round the window goes red with it. Not to be
+            #: confused with the button's own outline, which is `ShowOutline...` in
+            #: `ButtonBehaviour` above.
+            #:
+            #: Wanted, and it happens to be what the decoration ships, so this entry writes nothing
+            #: on a fresh install — it is here to say the opinion is deliberate rather than
+            #: inherited, and to carry the record below.
+            #:
+            #: **Turning it off does not fix the pixel at the corner, and this is the record that
+            #: it was tried.** The reasoning was good and the result was not: a screenshot of the
+            #: hovered close button's top-right corner had no orange pixel in it at all, although
+            #: the outline is orange, so the repaint was plainly happening there — and the one bad
+            #: pixel sat exactly where the repainted stretch would meet the rest. Measured after
+            #: switching it off: the pixel is still there.
+            #:
+            #: What that leaves is geometry, and the next thing to look at is that the outline is
+            #: **2.25 px thick over a corner of radius 2**. The bad pixel is not a different
+            #: colour, it is 35 % transparent — a hole letting the background through, three
+            #: pixels in from the edge, which is inside the outline's own stroke. A stroke wider
+            #: than the arc it follows passes over itself at the corner.
+            "ColorizeWindowOutlineWithButton": "true",
         },
     },
     #: The decoration does **not** pick the border size itself, and the size it is told to use is
@@ -455,7 +465,7 @@ def first_start() -> dict:
     opens (`DefaultsPart.look_offer`), and nothing goes on before an answer.
 
     Two differences from `SETTINGS`. The active window's outline follows the person's own accent
-    colour (`WindowOutlineAccentColor`) instead of the amber, and neither amber colour is written.
+    colour (`AccentColor`) instead of the amber, and neither amber colour is written.
     And the frame is Klassy's (`FIRST_START_DECORATION`): the window frame is the one part of the
     look the owner chose to have on from the first start, in the person's own colours. The global
     theme, the colour scheme, the panel's style and the accent are not here at all, being no
@@ -463,7 +473,7 @@ def first_start() -> dict:
     import copy
     tree = copy.deepcopy(SETTINGS)
     outline = tree["klassy"]["WindowOutlineStyle"]
-    outline["WindowOutlineStyleActive"] = "WindowOutlineAccentColor"
+    outline["WindowOutlineStyleActive"] = "AccentColor"
     for key in _AMBER_KEYS:
         outline.pop(key, None)
     tree["decoration"][""].update(FIRST_START_DECORATION)
@@ -495,7 +505,7 @@ ENFORCED: dict[str, tuple[tuple[str, str, str], ...]] = {
     #: see `_BUTTON_BEHAVIOUR` — so they went back to being fixed, at the values the hunt settled
     #: on. The corner radius is the one that stayed a control.
     "appearance": (
-        ("klassy", "Windeco", "ColorizeWindowOutlineWithButton"),
+        ("klassy", "WindowOutlineStyle", "ColorizeWindowOutlineWithButton"),
         ("decoration", "", "BorderSize"),
         ("decoration", "", "BorderSizeAuto"),
         ("klassy", "Windeco", "RoundAllCornersWhenNoBorders"),

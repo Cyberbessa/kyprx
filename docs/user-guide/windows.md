@@ -337,7 +337,9 @@ for example, it is the option to use the system title bar.
 
 Your own Klassy entries and window rules count here like one of KyprX's: an entry you made in
 Klassy's own settings shows on the row as it is (which entries count is on the
-Klassy page), a window rule of yours that forces a
-title bar is used as it is, and **Tidy up rule names** on the [Settings](settings.md) tab puts
-KyprX's name on every such rule at once. The first time KyprX meets a class, it still gives it
-the defaults where it differs from them.
+Klassy page; one written for other windows too
+hides only a title bar the desktop draws, as
+[Troubleshooting](../troubleshooting.md#a-window-keeps-its-title-bar) says), a window rule of
+yours that forces a title bar is used as it is, and **Tidy up rule names** on the
+[Settings](settings.md) tab puts KyprX's name on every such rule at once. The first time KyprX
+meets a class, it still gives it the defaults where it differs from them.

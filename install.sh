@@ -129,7 +129,7 @@ preflight() {
   (( ${#missing[@]} )) && printf '  %s\n' "${missing[@]}" >&2
   [[ -n "${out:-}" ]] && printf '%s\n' "$out" >&2
   echo >&2
-  echo "see the table in README.md" >&2
+  echo "see Requirements in docs/user-guide/install.md" >&2
   exit 1
 }
 
@@ -227,20 +227,20 @@ install_all() {
   step "colour schemes and the Plasma style"
   # The style is installed in two places, and the split is the whole finding. Where Plasma looks
   # for packages it gets a **copy** of `metadata.json` and `plasmarc` -- and deliberately not its
-  # `colors`. That file fixes only the lock and log-out screens' set, and nothing the panel draws
-  # in (a style whose colours file carries a palette for one of those sets paints the panel from
-  # it and never reads the scheme; one that names none of them follows the scheme, and it exists
-  # so that the shell, which asks every theme directory for it on every item it draws and never
-  # remembers a miss, finds it at once). But it has to be found by a path with no symbolic link in
+  # `colors`. That file fixes the lock and log-out screens' set, which no other file does, and
+  # nothing the panel draws in (a style whose colours file carries a palette for one of those sets
+  # paints the panel from it and never reads the scheme; one that names none of them follows the
+  # scheme). So it has to be found, and found by a path with no symbolic link in
   # it: KConfig canonicalises a file name on open and the shared-config lookup compares the name
   # as asked for, so through a link the two libraries that read it each get an object of their
   # own, and only libplasma's is re-read when the scheme changes -- the panel's text followed the
   # wallpaper's colour and its background froze. Measured, and on this desktop the home directory
   # is itself reached through a link, so nothing under it qualifies. So the `colors` goes to a
   # directory spelled with every link resolved, and the session is told to search it, through the
-  # environment script the desktop sources at login. Until the next login the file is not found,
-  # which is exactly the previous behaviour: the panel follows, the shell probes.
-  # `scripts/probe.py --follow` is the check, and `scripts/probe.py` counts the probes.
+  # environment script the desktop sources at login. Until the next login the file is not found: the
+  # panel follows the scheme all the same, and so do the lock and log-out screens.
+  # `scripts/probe.py --follow` is the check. What finding the file saves the shell, which depends on
+  # the version of KDE Frameworks, is in the file's own head; `scripts/probe.py` counts it.
   #
   # Removed before it is made, and that is not tidiness: a link may still be there from an
   # earlier install, and a directory of the same name put there by hand once left a theme
@@ -388,8 +388,8 @@ uninstall_all() {
   # first" stopped nobody: run alone, this left all of it, with Meta+/, Meta+K, Meta+R, Meta+T and
   # the tiling's keys still taken by actions nothing would ever run again. The daemon keeps what it
   # remembers about this machine in ~/.local/state/kyprx/ whatever XDG_STATE_HOME says
-  # (KNOWN-ISSUES.md), and that removal deletes the folder: finding it means it has not run, or that
-  # KyprX was opened again since, which brings back what it took away.
+  # (KNOWN-ISSUES-desk.md), and that removal deletes the folder: finding it means it has not run,
+  # or that KyprX was opened again since, which brings back what it took away.
   local settled=1
   [[ -e "$HOME/.local/state/kyprx" ]] && settled=0
   if (( ! settled && ! FORCE )); then
@@ -496,7 +496,7 @@ while (( $# )); do
     --update)        MODE=update ;;
     # Every older version's `update_all` hands the two below to this installer, the newest: they
     # are kept as they are, or each update from an older KyprX stops at "unknown argument" with
-    # its new code already in place (docs/modules/installer.md, "Why it is this way").
+    # its new code already in place (docs/modules/installer-script.md, "Why it is this way").
     --updated-from)  (( $# > 1 )) || die "--updated-from needs a version"; FROM=$2; shift ;;
     --previous-tree) (( $# > 1 )) || die "--previous-tree needs a folder"; PREVIOUS=$2; shift ;;
     -h|--help)       sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \?//'; exit 0 ;;

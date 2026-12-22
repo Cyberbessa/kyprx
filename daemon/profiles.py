@@ -39,6 +39,11 @@ this desk's; it is still read, with those keys taken out, because a profile is a
 refusing yesterday's is the one thing a backup must never do. A key a profile never carried is
 refused outright: a look handed in with one is a mistake, not a backup.
 
+**A value under a name Klassy no longer reads is read as the one it has now** (`in_todays_words`),
+wherever a look is compared, listed or put on. The file keeps the name it was written with for as
+long as the profile says the same thing (`alike`), so handing back what was just read -- which the
+KyprX folder and a copy of the desk both do -- is no change to it.
+
 The window outline's colour is carried even when the outline's style reads no colour, the same
 way the Appearance form carries all seven of its keys: a value nothing reads is inert, and
 dropping it would make a profile saved on one style and loaded on another lose the colour it had.
@@ -54,6 +59,7 @@ from __future__ import annotations
 import json
 import os
 
+import klassy
 import state
 import theme
 
@@ -74,7 +80,10 @@ def _source() -> str:
 VERSION = 2
 
 #: The decoration's keys a look carries, by group: the corner radius, and the whole of the Outline
-#: section of the Appearance tab -- the same seven keys that page has a control for.
+#: section of the Appearance tab -- the same seven keys that page has a control for. The outline's
+#: second thickness (`klassy.THICKNESS_KEYS`) is not an eighth: it follows the first when a look is
+#: put on (`declared.write_declared`), and a look that named it would be refused, whole, by a KyprX
+#: that does not know the key and shares the KyprX folder.
 KLASSY = {
     "Windeco": ("WindowCornerRadius",),
     "WindowOutlineStyle": ("WindowOutlineThickness",
@@ -126,8 +135,37 @@ def tree(look: dict) -> dict:
             "blur": {"": dict(look.get("blur") or {})}}
 
 
+def in_todays_words(look):
+    """The same look with the decoration's values under the names Klassy reads today
+    (`klassy.modern`). As it is when it is not shaped like a look: whoever shows or compares a look
+    that cannot be read has to get it back whole."""
+    groups = look.get("klassy") if isinstance(look, dict) else None
+    if not isinstance(groups, dict) or not all(isinstance(e, dict) for e in groups.values()):
+        return look
+    return {**look, "klassy": klassy.modern(groups)}
+
+
+def alike(one, other) -> bool:
+    """Do two looks keep the same thing, whichever version of Klassy's words each is in? Two that
+    cannot be read are alike only when they are the same."""
+    if one == other:
+        return True
+    try:
+        return normalise(one) == normalise(other)
+    except ValueError:
+        return False
+
+
+def _object(part, what: str) -> dict:
+    """A part of a look as the object it has to be, empty when it is not there."""
+    if part and not isinstance(part, dict):
+        raise ValueError(f"{what} has to be an object")
+    return part or {}
+
+
 def normalise(look) -> dict:
-    """A look handed in from outside, checked and typed. Raises ValueError with a sentence.
+    """A look handed in from outside, checked and typed, in today's words (`in_todays_words`).
+    Raises ValueError with a sentence.
 
     Only the keys declared above may appear, and a subset of them is fine: a key a look does not
     carry is left where it is on loading -- absent stays absent, never stored as nothing. The
@@ -141,14 +179,15 @@ def normalise(look) -> dict:
         if key not in known:
             raise ValueError(f"a look does not carry {key}")
     out: dict = {"klassy": {}, "blur": {}, "theme": {}}
-    for group, entries in (look.get("klassy") or {}).items():
+    for group, entries in _object(look.get("klassy"), "the decoration's part").items():
         if group not in KLASSY:
             raise ValueError(f"a look does not carry the decoration's {group} group")
-        for key, value in (entries or {}).items():
+        for key, value in _object(entries, f"the decoration's {group} group").items():
             if key not in KLASSY[group]:
                 raise ValueError(f"a look does not carry {group}/{key}")
             out["klassy"].setdefault(group, {})[key] = str(value)
-    for key, value in (look.get("blur") or {}).items():
+    out = in_todays_words(out)
+    for key, value in _object(look.get("blur"), "the blur effect's part").items():
         if key not in BLUR:
             raise ValueError(f"a look does not carry the blur effect's {key}")
         out["blur"][key] = str(value)
@@ -247,7 +286,8 @@ def _retire(look: dict) -> None:
     Targeted pops rather than a pass through `normalise`: a look that cannot be read is kept as
     it is -- see `Profiles.__init__` -- and this must not raise on one.
     """
-    windeco = (look.get("klassy") or {}).get("Windeco")
+    groups = look.get("klassy")
+    windeco = groups.get("Windeco") if isinstance(groups, dict) else None
     if isinstance(windeco, dict):
         for key in RETIRED_WINDECO:
             windeco.pop(key, None)
@@ -328,14 +368,19 @@ class Profiles:
         i = self._index(name)
         if i >= 0 and not replace:
             return f"error: there is already a profile called {self.entries[i]['name']}"
-        entry = {"name": name, "look": look}
         if i >= 0:
             # Its place in the list is kept, and the name takes the spelling just typed.
-            self.entries[i] = entry
+            self.entries[i] = {"name": name, "look": self._kept(name, look)}
         else:
-            self.entries.append(entry)
+            self.entries.append({"name": name, "look": look})
         self.save()
         return ""
+
+    def _kept(self, name: str, look: dict) -> dict:
+        """This look as the profile of that name is to hold it: as it is written there already, when
+        that says the same thing (`alike`)."""
+        held = self.get(name)
+        return held["look"] if held is not None and alike(held["look"], look) else look
 
     def rename(self, name: str, to: str) -> str:
         if self.unreadable:
@@ -393,7 +438,8 @@ class Profiles:
             if not name or any(e["name"].casefold() == name.casefold() for e in fresh):
                 continue
             try:
-                fresh.append({"name": name, "look": normalise(entry.get("look") or {})})
+                fresh.append({"name": name,
+                              "look": self._kept(name, normalise(entry.get("look") or {}))})
             except ValueError as e:
                 return f"error: {name}: {e}"
         self.entries = fresh

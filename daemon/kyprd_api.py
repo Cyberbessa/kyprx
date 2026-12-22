@@ -346,7 +346,8 @@ class Manager(dbus.service.Object):
         opinion about all of it.
 
         Three kinds of thing in one reply, and they are not the same kind. The bare names are what
-        the config files say. The `_defaults` names are what the decoration and the compositor say
+        the config files say, the decoration's in the words it reads today whichever its file is in
+        (`klassy.Config`). The `_defaults` names are what the decoration and the compositor say
         applies when the file is silent -- without those the interface drew every unset switch off,
         including the ones that ship on, and then wrote that false reading the moment anyone
         touched it. And `kyprx_defaults` is this app's declaration, sent for whoever asks --
@@ -403,6 +404,11 @@ class Manager(dbus.service.Object):
         still on screen always wins over a declaration -- they never overlap today, and the order
         makes a future overlap harmless rather than baffling.
 
+        The decoration's keys may come in the words of a Klassy from before, and are written in
+        today's (`klassy.modern`): the window sends no other, and a script written for the version
+        before still does what it says -- the outline's thickness too, which was one setting then
+        (`klassy.set_key`).
+
         **The zone layouts and arrangements are checked before anything is written** and written as
         their one canonical text, in the version they came in (`tiling.canonical`): version 2 from
         the window, which sends nothing else, and version 1 from a script that still writes it.
@@ -419,6 +425,7 @@ class Manager(dbus.service.Object):
         that key away too, back to its default.
         """
         d = json.loads(str(payload))
+        klassy_given = klassy.modern(d.get("klassy") or {})
         given = {source: dict(d.get(source) or {}) for source in
                  ("decoration", "windows", "blur", "geometry", "tiling")}
         if "arrangements" in given["tiling"]:
@@ -447,9 +454,9 @@ class Manager(dbus.service.Object):
             moved = set()
             for page in (d.get("enforce") or []):
                 moved |= write_declared(tx, defaults.slice_for(str(page)))
-            for group, entries in (d.get("klassy") or {}).items():
+            for group, entries in klassy_given.items():
                 for key, value in entries.items():
-                    tx.klassy.set(group, key, value)
+                    klassy.set_key(tx.klassy, group, key, value, entries)
             for group, source in ((DECORATION_GROUP, "decoration"),
                                   (WINDOWS_GROUP, "windows"),
                                   (effects.BLUR_GROUP, "blur"),
@@ -477,7 +484,7 @@ class Manager(dbus.service.Object):
             # The Klassy groups by name, because the reload they need depends on which they are;
             # every other source is one flat section and carries an empty group name.
             note_reloads(tx, moved
-                         | {("klassy", group) for group in (d.get("klassy") or {})}
+                         | {("klassy", group) for group in klassy_given}
                          | {(s, "") for s in ("decoration", "windows", "plugins",
                                               "geometry", "blur", "tiling") if d.get(s)})
 
@@ -774,11 +781,12 @@ class Manager(dbus.service.Object):
         #: somebody pressing Apply on the Appearance tab, not a daemon coming up.
         d["theme_trouble"] = theme.invariants(theme.current())
         d["theme_ok"] = not d["theme_trouble"]
-        #: The decoration's leftover `[Exceptions]` group, and what it does to every window with no
-        #: override of its own. The daemon removes it by itself (`clear_stray_exceptions`), so it
-        #: is reported only when it could not: a dry run, KyprX off the desk, a write that failed.
+        #: The decoration's leftover `[Exceptions]` group, and when it was written to hide the title
+        #: bar of every window with no override of its own (`klassy.HIDE_MODES`). The daemon removes
+        #: it by itself (`clear_stray_exceptions`), so it is reported only when it could not: a dry
+        #: run, KyprX off the desk, a write that failed.
         stray = tx.klassy.groups.get(klassy.STRAY_EXCEPTIONS)
-        d["stray_exceptions"] = ({"hide_titlebar": str(stray.get("HideTitleBar", ""))}
+        d["stray_exceptions"] = ({"hide_titlebar": klassy.HIDE_MODES[klassy.hide_mode(stray)]}
                                  if stray is not None else None)
         return json.dumps(d)
 
@@ -809,12 +817,14 @@ class Manager(dbus.service.Object):
         can be put there. Beside them, the look the desktop is wearing -- what saving would keep.
 
         `current` is the same comparison a load makes, on the same reading of the desktop, so the
-        line under the list and the load itself cannot contradict each other.
+        line under the list and the load itself cannot contradict each other. And each look is
+        handed out in the words Klassy reads today, whichever its file keeps it in
+        (`profiles.in_todays_words`): the window names the outline's styles by those alone.
         """
         worn = self.d.worn_look()
         out = []
         for entry in self.d.profiles.entries:
-            look = entry["look"]
+            look = profiles.in_todays_words(entry["look"])
             why = profiles.trouble(look)
             chosen = theme.preset(str((look.get("theme") or {}).get("preset") or ""))
             out.append({"name": entry["name"], "look": look, "trouble": why,

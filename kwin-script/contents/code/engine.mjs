@@ -39,17 +39,19 @@
 //    or a move to another screen or desktop -- each of which has its own way (drag.mjs, `changed`,
 //    `moved`) -- is its application's, or KWin's acting for it: KWin grants an X11 window's own
 //    move and resize for a window a script placed and refuses it for a maximized or quick-tiled
-//    one, a Wayland window's own size is taken with its corner kept, and a window that raises its
-//    minimum ends at least that big (all measured in the sandbox's facts scenario, with Qt test
-//    windows, whose toolkit asks for the size itself as it raises its minimum); and `minSize` has
-//    no change signal (read in KWin 6.7's source), so that change is all a script hears of a
-//    raised minimum. Such a window is put back in its zone, but never while it moves: it is
-//    looked at once it has been still for a whole turn of main.qml's quiet timer (`reassert`) --
-//    and not at all while KWin's own quick-tile key holds it (`w.tile`, which that key sets:
-//    measured there too). One that answers its zone with a size of its own in the zone's corner
-//    -- a terminal sizing itself to whole characters -- keeps it after one more write; one that
-//    keeps moving away is put back at most MOST_BACK times in AGAIN_MS, and then where it puts
-//    itself stands, rather than a fight with no end.
+//    one, a Wayland window's own size is taken with its corner kept on KWin 6.7 and centred on the
+//    frame it had on KWin 6.8, and a window that raises its minimum ends at least that big (all
+//    measured in the sandbox's facts scenario, with Qt test windows, whose toolkit asks for the
+//    size itself as it raises its minimum); and `minSize` has no change signal (read in KWin
+//    6.7's source), so that change is all a script hears of a raised minimum. Such a window is
+//    put back in its zone, but never while it moves: it is looked at once it has been still for
+//    a whole turn of main.qml's quiet timer (`reassert`) -- and not at all while KWin's own
+//    quick-tile key holds it (`w.tile`, which that key sets: measured there too). One that
+//    answers its zone with a size of its own inside the zone -- a terminal sizing itself to whole
+//    characters -- keeps it after one more write, and at once in each zone it is given after
+//    that, moved to the zone's top left corner by a write at that size where KWin centred it; one
+//    that keeps moving away is put back at most MOST_BACK times in AGAIN_MS, and then where it
+//    puts itself stands, rather than a fight with no end.
 // 3. **The usable area comes from `Workspace.clientArea(Workspace.MaximizeArea, output, desktop)`.**
 //    The enum is on Workspace. `KWin.MaximizeArea` is undefined in a declarative script, and
 //    `clientArea` given undefined quietly answers option 0, the placement area (measured).
@@ -1072,12 +1074,14 @@ export function create(env) {
         }
         state.born += 1;
         // Of the engine's writes, the last one (`written`) and the one in progress (`writing`,
-        // `inside`, `landing`, `sentAt`, `waited`, `answering`: `write`, `send`); and what the
-        // window did by itself since (`stirred`, `drift`: `reassert`).
+        // `inside`, `landing`, `sentAt`, `sentFrom`, `waited`, `answering`: `write`, `send`); and
+        // what the window did by itself since (`stirred`, `drift`: `reassert`).
         rec = {id: id, w: w, rule: null, override: "", outOfRoom: false, joins: new Map(),
                born: state.born, key: "", target: null, written: null, writing: false,
-               inside: false, landing: false, sentAt: 0, waited: false, answering: false,
-               stirred: false, drift: {back: [], answer: null, stands: "", moved: 0, grown: false},
+               inside: false, landing: false, sentAt: 0, sentFrom: null, waited: false,
+               answering: false,
+               stirred: false,
+               drift: {back: [], answer: null, stands: "", moved: 0, grown: false, own: false},
                extra: {width: null, height: null}, laidFor: null};
         state.records.set(id, rec);
         hook(w, "windowClassChanged", function () { rulesAgain(rec); });
@@ -1152,10 +1156,13 @@ export function create(env) {
 
     // A window the engine no longer holds to a zone. `landing` says a write to that zone is on its
     // way, and goes with it: left behind, it would be waited for once more at the window's next
-    // look (`reassert`).
+    // look (`reassert`). So does what the engine knew of a size of the window's own (`own`):
+    // floated, maximized, full screen, minimized, dragged, swapped or out of the tiling, the window
+    // answers its next zone as one never seen sizing itself.
     function untarget(rec) {
         rec.target = null;
         rec.landing = false;
+        rec.drift.own = false;
     }
 
     // ------------------------------------------------------------------- laying out
@@ -1642,13 +1649,15 @@ export function create(env) {
     // The window written to its zone, and looked at once it is still: whatever it does until then
     // is its answer to the write (`answering`). X11's change, and a Wayland window's that only
     // moves, come inside the write (`inside`); a Wayland window's new size lands 2 to 7 ms later
-    // (`landing`), and may land later still under load (`reassert`).
+    // (`landing`), and may land later still under load (`reassert`), the window reading meanwhile
+    // as where it was when written (`sentFrom`).
     function send(rec) {
         rec.inside = false;
         rec.landing = true;
         rec.answering = true;
         rec.waited = false;
         rec.sentAt = now();
+        rec.sentFrom = G.rectOf(rec.w.frameGeometry);
         write(rec, rec.target);
         rec.landing = !rec.inside && !G.near(G.rectOf(rec.w.frameGeometry), rec.target);
         lookAgain(rec);
@@ -1696,11 +1705,13 @@ export function create(env) {
     // record (`drift`): the times it was put back (`back`), where it stood when it last was
     // (`answer`), whether where it puts itself stands, and why (`stands`: "size" for a size of its
     // own in its zone's corner, "place" for a window put back MOST_BACK times within AGAIN_MS),
-    // when it last moved by its own doing (`moved`), and whether its growing past its zone was
-    // said (`grown`). The times it was put back count over the last AGAIN_MS whatever the layout does
-    // meanwhile -- a zone of its own again clears only the rest (`anotherZone`) -- so a window
-    // that fights is put back at most MOST_BACK times in any AGAIN_MS, however often its screen is
-    // laid out again.
+    // when it last moved by its own doing (`moved`), whether its growing past its zone was said
+    // (`grown`), and whether a size of its own has stood in a zone the engine gave it (`own`).
+    // The times it was put back count over the last AGAIN_MS whatever the layout does meanwhile,
+    // and a size of its own is remembered through it -- a zone of its own again clears only the
+    // rest (`anotherZone`) -- so a window that fights is put back at most MOST_BACK times in any
+    // AGAIN_MS, however often its screen is laid out again, and one that sizes itself answers each
+    // new zone at once.
 
     function quietTimer() {
         return env.timers && env.timers.quiet ? env.timers.quiet : null;
@@ -1804,7 +1815,8 @@ export function create(env) {
     // A zone of its own again: what the window answered the last one with no longer counts, and
     // where it puts itself stands again at once only when it was put back MOST_BACK times within
     // AGAIN_MS already -- a screen laid out again and again gives a window that fights no new round
-    // each time.
+    // each time. That a size of its own stood (`own`) still counts: its answer to the new zone
+    // stands at once (`reassert`).
     function anotherZone(rec) {
         const d = rec.drift;
         d.back = lately(d.back, now());
@@ -1886,9 +1898,11 @@ export function create(env) {
         });
     }
 
-    // At the zone's top left corner, and no larger than the zone: a size of the window's own in its
-    // zone. A Wayland window cannot place itself, so its own size keeps the corner; an X11 window
-    // put somewhere else is not answering its zone, and one larger than it covers its neighbours.
+    // At the zone's top left corner, and no larger than the zone: a size of the window's own where
+    // it stands. A Wayland window cannot place itself: up to KWin 6.7 its own size keeps the
+    // corner, and KWin 6.8 centres it on the frame it had, inside its zone (`reassert` moves it to
+    // the corner). An X11 window put somewhere else is not answering its zone, and one larger than
+    // it covers its neighbours.
     function cornered(frame, zone) {
         return Math.abs(frame.x - zone.x) <= G.TOLERANCE && Math.abs(frame.y - zone.y) <= G.TOLERANCE
             && frame.width <= zone.width + G.TOLERANCE && frame.height <= zone.height + G.TOLERANCE;
@@ -1901,9 +1915,9 @@ export function create(env) {
     // A tiled window looked at once still, out of its zone. Put back by a write -- unless it is no
     // longer one the engine lays out there, where its screen is not on show (`stillThere` looks
     // at it when it is), or where it puts itself stands. One that answers each write with the same
-    // rectangle in its zone's corner keeps it after one more write, as a terminal sizing itself to
-    // whole characters would. One out of its zone again after being put back MOST_BACK times
-    // within AGAIN_MS is left where it puts itself.
+    // rectangle inside its zone keeps that size after one more write, in its zone's corner, as a
+    // terminal sizing itself to whole characters would. One out of its zone again after being put
+    // back MOST_BACK times within AGAIN_MS is left where it puts itself.
     function reassert(rec) {
         // A write still on its way a turn or two later is waited for once more, counted for
         // nothing: a landing later than that is not measured, but a burst of windows at login is
@@ -1936,14 +1950,50 @@ export function create(env) {
         const frame = G.rectOf(rec.w.frameGeometry);
         if (G.near(frame, rec.target)) {
             d.answer = null;
+            d.own = false;
             return;
         }
         const at = now();
-        if (answered && !!d.answer && G.near(frame, d.answer) && cornered(frame, rec.target)) {
+        // A size of its own: an answer to a write inside the zone, the same one twice -- or the
+        // first one, from a window whose own size stood before (`own`): a terminal given another
+        // zone as windows open beside it answers each new zone with whole characters again, and
+        // each would cost a put-back, counted, and a fourth zone within AGAIN_MS would leave it
+        // where KWin put it. Up to KWin 6.7 a Wayland window that sizes itself keeps its top left
+        // corner, as an X11 one does. KWin 6.8 centres a Wayland window that changes its size
+        // unasked on the frame it had, so such a window comes to rest in the middle of its zone
+        // (measured in the sandbox: docs/integrations/kde-plasma-kwin-scripting.md). It is moved to
+        // the corner by one write at the very size it has, read off the window and never worked
+        // out, which KWin applies at once and which asks the application nothing, so it has
+        // nothing to size again (measured and read there too). That rectangle is the answer
+        // before the write, so the change it brings is taken as the size standing (`byItself`),
+        // as is a configure's answer to it that keeps the corner, where the scale rounds the size
+        // a pixel apart. The zone's own size is never written again from here: written, the window
+        // would shrink and be centred again, one round after another. Inside the zone holds for
+        // X11 windows too, which no compositor centres -- the script cannot tell the two apart --
+        // and an X11 application that goes back to a place of its own inside its zone each time
+        // it is moved to the corner is put back at most MOST_BACK times, as any that fights.
+        // A write waited for once more and still not landed -- the window where it was when
+        // written, under load at login -- is no answer at all: a zone that grew holds the frame
+        // the window had in the smaller one, which is not a size of its own for the new one.
+        const ownSize = cornered(frame, rec.target) || G.inside(frame, rec.target);
+        const unanswered = rec.waited && G.near(frame, rec.sentFrom, 0);
+        if (answered && ownSize
+                && ((d.own && !unanswered) || (!!d.answer && G.near(frame, d.answer)))) {
             d.stands = "size";
+            d.own = true;
             d.moved = at;
-            log(nameOf(rec) + " answers its zone with a size of its own, in its corner: that size"
-                + " stands (" + size(frame) + " in a zone of " + size(rec.target) + ")");
+            if (cornered(frame, rec.target)) {
+                log(nameOf(rec) + " answers its zone with a size of its own, in its corner: that"
+                    + " size stands (" + size(frame) + " in a zone of " + size(rec.target) + ")");
+                return;
+            }
+            const corner = {x: rec.target.x, y: rec.target.y, width: frame.width,
+                            height: frame.height};
+            d.answer = corner;
+            log(nameOf(rec) + " answers its zone with a size of its own, at " + frame.x + ", "
+                + frame.y + ": that size stands, moved to its zone's corner (" + size(frame)
+                + " in a zone of " + where(rec.target) + ")");
+            write(rec, corner);
             return;
         }
         d.back = lately(d.back, at);

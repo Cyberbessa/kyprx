@@ -128,6 +128,13 @@ export function contains(rect, point) {
         && point.y >= rect.y && point.y < rect.y + rect.height;
 }
 
+// Whether `rect` lies inside `zone`: no edge of it more than TOLERANCE past the zone's.
+export function inside(rect, zone) {
+    return !!rect && !!zone && rect.x >= zone.x - TOLERANCE && rect.y >= zone.y - TOLERANCE
+        && rect.x + rect.width <= zone.x + zone.width + TOLERANCE
+        && rect.y + rect.height <= zone.y + zone.height + TOLERANCE;
+}
+
 // The index of the first rectangle the point is in, or -1.
 export function hit(rects, point) {
     for (let i = 0; i < rects.length; i++) {

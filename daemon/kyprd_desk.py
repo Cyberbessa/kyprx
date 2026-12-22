@@ -110,10 +110,12 @@ class DeskPart:
 
     #: The keys of a decoration override that are this app's columns -- which window it is, and
     #: whether its bar is hidden and its outline drawn -- and the values the rest ship at. Anything
-    #: beyond those, on a window's own entry, travels in its row as `decoration`.
+    #: beyond those, on a window's own entry, travels in its row as `decoration`. Both of the title
+    #: bar's keys are a column's: a row that carried the second (`klassy.HIDE_ON`) could say the bar
+    #: is hidden and, beside it, that it is not.
     OVERRIDE_COLUMNS = frozenset({
         "ExceptionWindowPropertyPattern", "ExceptionWindowPropertyType",
-        "ExceptionProgramNamePattern", "HideTitleBar", "ExceptionBorder", "BorderSize",
+        "ExceptionProgramNamePattern", klassy.HIDE, klassy.HIDE_ON, "ExceptionBorder", "BorderSize",
         "ExceptionPreset", "Enabled"})
     OVERRIDE_SHIPPED = {"OpaqueTitleBar": "false", "ExceptionMatchTitleBarToApplicationColor": "false",
                         "PreventApplyOpacityToHeader": "false"}
@@ -172,8 +174,15 @@ class DeskPart:
     def _decoration_part(self, tx, managed: set) -> dict:
         """The decoration's settings: every group of its file but its bookkeeping and the override
         list, the overrides that are not a window's own entry (those are rows), and the presets any
-        override points at -- never the ones it bundles, which are this machine's."""
-        groups = tx.klassy.groups
+        override points at -- never the ones it bundles, which are this machine's.
+
+        In the words Klassy reads today, but for one: when an override hides the title bar is the
+        number every KyprX reads (`klassy.carried`). And in the file's own until Klassy has been
+        through it (`klassy.converted`): its numbers are the ones from before, which the words beside
+        them are there to say (`klassy.brought_in`), and a folder shared with a computer from before
+        an update reads there as it always did."""
+        groups, presets = ((cfg.groups if klassy.converted(tx.klassy) else cfg.stored())
+                           for cfg in (tx.klassy, tx.presets))
         listed = [g for g in klassy.read_groups(tx.klassy)
                   if g.get("ExceptionWindowPropertyPattern") not in OVERLAY_PATTERNS]
         named = {str(g.get("ExceptionPreset") or "") for g in listed} - {"",
@@ -181,11 +190,10 @@ class DeskPart:
         return {
             "settings": {g: snapshot._plain(e) for g, e in groups.items()
                          if g not in self.KLASSY_NOT_CARRIED and "Windeco Exception" not in g},
-            "overrides": [snapshot._plain(g) for g in listed
+            "overrides": [snapshot._plain(klassy.carried(g)) for g in listed
                           if not self._own_entry_class(g, managed)],
-            "presets": {klassy.PRESET_PREFIX + n: snapshot._plain(
-                tx.presets.groups[klassy.PRESET_PREFIX + n]) for n in sorted(named)
-                if klassy.PRESET_PREFIX + n in tx.presets.groups},
+            "presets": {klassy.PRESET_PREFIX + n: snapshot._plain(presets[klassy.PRESET_PREFIX + n])
+                        for n in sorted(named) if klassy.PRESET_PREFIX + n in presets},
         }
 
     #: The compositor's groups `kwin.json` carries, by the name its file gives them, and the one
@@ -707,22 +715,26 @@ class DeskPart:
     KLASSY_NOT_CARRIED = frozenset({"Global", klassy.STRAY_EXCEPTIONS})
 
     def _apply_decoration(self, tx, part: dict, managed: set) -> None:
+        """Make the decoration's files what the part says, in whichever version's words it says it
+        (`snapshot.decoration_groups`, `klassy.modern`, `klassy.spelt`). Compared with the desk once
+        both are in today's, so a part that says what the desk does writes nothing: the one just
+        described, and one an earlier KyprX described the same settings in."""
         cfg = tx.klassy
-        wanted = part.get("settings") or {}
+        wanted = snapshot.decoration_groups(tx, part.get("settings") or {})
         for group in [g for g in cfg.groups if g not in self.KLASSY_NOT_CARRIED
                       and "Windeco Exception" not in g and g not in wanted]:
             cfg.delete_group(group)
         for group, entries in wanted.items():
             if group not in self.KLASSY_NOT_CARRIED and "Windeco Exception" not in group:
                 snapshot._set_group(cfg, group, entries)
-        for group, entries in (part.get("presets") or {}).items():
+        for group, entries in klassy.modern(part.get("presets") or {}).items():
             if str(group).startswith(klassy.PRESET_PREFIX):
                 snapshot._set_group(tx.presets, group, entries)
         current = [snapshot._plain(g) for g in klassy.read_groups(cfg)]
         theirs = [g for g in current if not self._own_entry_class(g, managed)
                   and g.get("ExceptionWindowPropertyPattern") not in OVERLAY_PATTERNS]
-        wanted_list = [snapshot._plain(g) for g in part.get("overrides") or []
-                       if isinstance(g, dict)
+        wanted_list = [snapshot._plain(klassy.spelt(snapshot._raw(g)))
+                       for g in part.get("overrides") or [] if isinstance(g, dict)
                        and g.get("ExceptionWindowPropertyPattern") not in OVERLAY_PATTERNS]
         if theirs != wanted_list:
             own = [g for g in current if self._own_entry_class(g, managed)]
@@ -860,7 +872,11 @@ class DeskPart:
             if row["hide_title_bar"]:
                 # The window's own entry carries exactly the row's other decoration settings: the
                 # ones it lists, and the ones this app writes at the values the decoration ships.
+                # Never a column's key, whatever the row says: a KyprX that did not know
+                # `klassy.HIDE_ON` took it for one of those settings, so its rows can carry the "off"
+                # an Apply in Klassy's own dialog wrote beside a title bar that is hidden.
                 more = row.get("decoration") if isinstance(row.get("decoration"), dict) else {}
+                more = {k: v for k, v in more.items() if k not in self.OVERRIDE_COLUMNS}
                 overrides = klassy.read_groups(tx.klassy)
                 for i, entries in enumerate(overrides):
                     if entries.get("ExceptionWindowPropertyPattern") == klassy.pattern_for(cls):

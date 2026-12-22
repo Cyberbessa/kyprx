@@ -510,10 +510,10 @@ def find_described(cfg, description: str) -> str | None:
 def for_class(window_class: str) -> dict[str, str]:
     """The half of a rule that says which window it is about, and nothing about what to do to it.
 
-    Separated out because two different things now start a rule of this app's — forcing a title
+    Separated out because two different things start a rule of this app's — forcing a title
     bar, and forcing an opacity — and a window that needs the second without the first is
-    ordinary. Two copies of the matcher would be two spellings of a lookup key, which `MAP.md`
-    warns about: nothing reports a miss.
+    ordinary. Two copies of the matcher would be two spellings of a lookup key, which
+    `docs/modules/own-data-defaults.md` warns about: nothing reports a miss.
     """
     return {
         "Description": PREFIX + window_class,

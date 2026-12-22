@@ -204,7 +204,7 @@ class WindowsPart:
             # busiest. That shape is what took a session down during development.
             def build(tx):
                 for w in waiting:
-                    policy.apply(tx, w, wanted, self.strength_for(w.window_class))
+                    policy.apply(tx, w, wanted, self.strength_for(w.window_class), new=True)
                 nonlocal held
                 if self.at_full():
                     # At 100 a new window's tick writes nothing -- the default already reads like

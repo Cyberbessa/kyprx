@@ -9,9 +9,14 @@
 # back -- and the session started again. For the blur, whose file names the KWin it was built for,
 # the pacman hook installed below says so as the update ends (kyprx-blur.hook). packaging/README.md
 # says how a release reaches the AUR.
+#
+# KyprX needs Klassy 6.7.4 or newer, and `depends` names it without a number: klassy-git and
+# klassy-bin provide `klassy` with no version, which satisfies no numbered dependency, so a number
+# would leave out whoever has one of the two. KyprX's What KyprX needs box says when the one
+# installed is too old.
 
 pkgname=kyprx
-pkgver=0.3.1
+pkgver=0.3.2
 pkgrel=1
 pkgdesc="KDE-Native Hyprland Experience"
 arch=('any')

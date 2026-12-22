@@ -25,7 +25,7 @@ anything; in every one of those questions the answer already selected changes no
 ## Notifications
 
 **Say when something did not work.** Ticked, KyprX shows a desktop notification, titled
-**KyprX**, when one of the five things below fails. Nothing is shown when things go well.
+**KyprX**, when one of the things below fails. Nothing is shown when things go well.
 KyprX's default: ticked.
 
 | The notification says | When |
@@ -46,6 +46,11 @@ The KyprX folder is `~/.config/kyprx/`: everything KyprX controls on the desk, a
 readable files you can copy to another computer, keep in git, or edit. KyprX writes it by itself
 a few seconds after anything changes, and applies by itself whatever arrives in it, after keeping
 a copy of the desk.
+
+Update KyprX and Klassy together on every computer the folder goes to, and log out and back in on each.
+Once Klassy 6.7.4 or later runs on one of them, the folder names the window outline and the title bar
+buttons in words an older Klassy does not know, and that one draws them its own way until it is updated.
+Title bars stay hidden everywhere.
 
 ### The path, Copy and Open the folder
 
@@ -415,7 +420,8 @@ program's name, which links to its page, the version installed, and one of:
   and when the two are the same, that building it again does not help, with the command that
   shows why
   ([The blur or the title bars stopped after an update](../troubleshooting.md#the-blur-or-the-title-bars-stopped-after-an-update));
-- **too old**: Smart Video Wallpaper Reborn older than 2.15.0.
+- **too old**: Klassy older than 6.7.4, which reads some of what KyprX writes as nothing it knows --
+  update it, then log out and back in -- or Smart Video Wallpaper Reborn older than 2.15.0.
 
 Under each line, an orange line says what is wrong and gives the command that puts it right on
 this computer: on Arch, for the AUR helper you have -- paru or yay -- or with neither, a line

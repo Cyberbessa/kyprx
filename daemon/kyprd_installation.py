@@ -65,9 +65,11 @@ CACHE_ROOT = os.path.dirname(os.path.dirname(wallcolour.CACHE_DIR))
 #: removes; both were found on this desk after every road of removing KyprX had been read. What
 #: KDE's file dialog remembers for an application goes in a file named after it, where every
 #: program's state goes (`<name>staterc`) -- for KyprX, whose name is "KyprX" (`gui/kyprx.py`), the
-#: folders last opened from the Wallpaper tab. And the shell keeps a cache of each Plasma style it
-#: has worn, named after the style (`plasma_theme_<name>.kcache`, 17 MB of KyprX's here). Both
-#: follow the XDG variables, as the desktop that writes them does.
+#: folders last opened from the Wallpaper tab. And the shell, with KDE Frameworks up to 6.32, keeps
+#: a cache of each Plasma style it has worn, named after the style (`plasma_theme_<name>.kcache`,
+#: 17 MB of KyprX's here); from 6.33 it writes none (read in KSvg's source), and one from before
+#: stays until something removes it. Both follow the XDG variables, as the desktop that writes them
+#: does.
 STATE_CONFIG = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
                             "KyprXstaterc")
 STYLE_CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),

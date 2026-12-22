@@ -581,7 +581,7 @@ def upgrade(value) -> dict:
        started from are still offered; `manual` 1, the whole screen, is no zone layout and marks
        nothing. Version 1's bar offered every layout of the screen's arrangement, and nothing more
        is ticked for that: a layout `UPGRADE_POOL` does not tick and no arrangement's `manual`
-       names leaves the bar until somebody turns *Offer on drag* on for it (KNOWN-ISSUES.md).
+       names leaves the bar until somebody turns *Offer on drag* on for it (KNOWN-ISSUES-tiling.md).
     4. The arrangements keep their ids, names, rotation and order.
 
     The same value always gives the same value, which is what lets two readings of one stored

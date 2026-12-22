@@ -460,12 +460,12 @@ def _bootstrap_pass(tx, answered: str = "") -> None:
 
     Before Klassy first runs, its config is noted as the global theme's in force, whatever theme
     that is (`klassy.LOOK_AND_FEEL`). Measured in the sandbox's folder and removal scenarios, with
-    Klassy 6.7.3: under a global theme that is not one of Klassy's, Klassy drew the first window,
-    noted that theme itself and loaded nothing, with the note written first or not; with one of
-    Klassy's own in force and the note naming another, it loaded its bundled preset `Klassy` over
-    the whole of `klassyrc`. So the note is what keeps the declared keys written in this same
-    transaction on a desk that wears Klassy's global theme with another frame, and costs nothing
-    elsewhere.
+    Klassy 6.7.3 and 6.7.4: under a global theme that is not one of Klassy's, Klassy drew the first
+    window, noted that theme itself and loaded nothing, with the note written first or not; with one
+    of Klassy's own in force and the note naming another, it loaded its bundled preset `Klassy`,
+    which 6.7.4 calls `Cairn`, over the whole of `klassyrc`. So the note is what keeps the declared
+    keys written in this same transaction on a desk that wears Klassy's global theme with another
+    frame, and costs nothing elsewhere.
 
     `answered` is what `state.json` already says about the look. A first start runs again at every
     start until its passes all go through, and the settings window asks meanwhile, since a file at

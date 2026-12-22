@@ -651,11 +651,17 @@ class SettingsTab(QWidget):
                           "Tidy up rule names does it."))
         stray = d.get("stray_exceptions")
         if stray is not None:
-            found.append(("Every window without a setting of its own is drawn with its title bar "
-                          "hidden, by a group the decoration's own settings left behind.",
-                          f"klassyrc [Exceptions], HideTitleBar={stray.get('hide_titlebar') or '?'}: "
-                          f"the decoration reads it as its global setting. KyprX removes it by "
-                          f"itself while it is on the desk; the button below removes it now."))
+            # The daemon says when the group hides the title bar, in Klassy's own word for it, and
+            # not what its keys hold: a group that always hides it names no `HideTitleBar` at all,
+            # because Klassy 6.7.4 leaves out of a file what it ships with.
+            hides = str(stray.get("hide_titlebar") or "?")
+            found.append(("Every window without a setting of its own "
+                          + ("takes its title bar from" if hides == "Never"
+                             else "is drawn with its title bar hidden, by")
+                          + " a group the decoration's own settings left behind.",
+                          f"klassyrc [Exceptions], title bar hidden: {hides}. The decoration reads "
+                          f"it as its global setting. KyprX removes it by itself while it is on "
+                          f"the desk; the button below removes it now."))
         self.tidy.setVisible(bool(d.get("renamable")))
         self.bars_back.setVisible(stray is not None)
         self._say_problems(found)

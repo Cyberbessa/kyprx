@@ -193,16 +193,22 @@ class KConfig:
     def _render_entry(key: str, value) -> str:
         return key if value is NO_VALUE else f"{key}={escape(value)}"
 
+    def stored(self) -> dict[str, dict[str, str]]:
+        """The groups as they go into the file: `groups`, unless a subclass reads a file whose words
+        are not the ones it answers in (`klassy.Config`)."""
+        return self.groups
+
     def render(self) -> str:
+        groups = self.stored()
         out = []
         for key in sorted(self._preamble):
             out.append(self._render_entry(key, self._preamble[key]))
         if self._preamble:
             out.append("")
-        for name in sorted(self.groups):
+        for name in sorted(groups):
             out.append(_render_group_header(name))
-            for key in sorted(self.groups[name]):
-                out.append(self._render_entry(key, self.groups[name][key]))
+            for key in sorted(groups[name]):
+                out.append(self._render_entry(key, groups[name][key]))
             out.append("")
         return "\n".join(out)
 
@@ -217,7 +223,10 @@ class KConfig:
         """Unified diff of what `save()` would write. This is what dry-run mode reports."""
         import difflib
 
-        old = open(self.path, encoding="utf-8").read() if os.path.exists(self.path) else ""
+        old = ""
+        if os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as fh:
+                old = fh.read()
         return "".join(difflib.unified_diff(
             old.splitlines(keepends=True), self.render().splitlines(keepends=True),
             f"a/{os.path.basename(self.path)}", f"b/{os.path.basename(self.path)}"))
@@ -323,4 +332,30 @@ def schema_keys(path: str) -> dict[str, set[str]] | None:
         bucket = out.setdefault(group.get("name") or "", set())
         for entry in group.iterfind("{*}entry"):
             bucket.update(_expand(entry.get("key") or entry.get("name") or "", entry))
+    return out
+
+
+def schema_choices(path: str) -> dict[str, dict[str, list[str]]] | None:
+    """The words a `.kcfg` schema lets each of its choices be stored as, in order, as
+    `{group: {key: [word]}}` -- or None when the schema is not installed or cannot be read.
+
+    A key that exists is half of a value being read. A program whose schema does not have the word
+    reads the choice's default and says nothing, which is what a renamed choice does to every file
+    that holds the old one. The position is the number the same choice may be stored as.
+    """
+    if not os.path.exists(path):
+        return None
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError:
+        return None
+    out: dict[str, dict[str, list[str]]] = {}
+    for group in root.iterfind("{*}group"):
+        bucket = out.setdefault(group.get("name") or "", {})
+        for entry in group.iterfind("{*}entry"):
+            words = [choice.get("value") or choice.get("name") or ""
+                     for choice in entry.iterfind("{*}choices/{*}choice")]
+            if words:
+                bucket.update(dict.fromkeys(
+                    _expand(entry.get("key") or entry.get("name") or "", entry), words))
     return out

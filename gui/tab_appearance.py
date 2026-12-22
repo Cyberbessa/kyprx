@@ -176,9 +176,10 @@ class AppearancePage(SettingsPage):
         self.colours.reloaded.connect(self._colours_reloaded)
         #: The box's progress line is the window's, like every other one.
         self.colours.says.connect(self.says)
-        #: When Klassy is missing or the compositor is not running it: the title bar, the ring
-        #: and the corner below are Klassy's settings, and without it they do nothing. Above the
-        #: scroll area, like the Tiling tab's band, so it is not something to scroll back up to.
+        #: When Klassy is missing, is not what the compositor draws with, or is older than what
+        #: KyprX writes for: the title bar, the ring and the corner below are Klassy's settings, and
+        #: without it they do nothing. Above the scroll area, like the Tiling tab's band, so it is
+        #: not something to scroll back up to.
         self.klassy_band = warning()
         self.layout().insertWidget(0, self.klassy_band)
 

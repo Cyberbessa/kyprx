@@ -181,8 +181,8 @@ class DefaultsPart:
         **Take** puts KyprX's look on, in the order `restore_defaults` keeps and for its reasons --
         a copy of the desk first, and nothing at all without one, so *Go back to a copy…* puts back
         what KyprX writes (not a global theme or colours of the desk's own, which a copy does not
-        record: KNOWN-ISSUES says so); then the amber outline, in a transaction of its own; then
-        the colours through
+        record: KNOWN-ISSUES-desk.md says so); then the amber outline, in a transaction of its own;
+        then the colours through
         `set_theme`, with `from_preset` left off so the outline just written stands. A failure in
         the colours alone answers `partial:`, and the answer is still remembered: the person said
         yes, and the Colours box is where the colours are put right. Refused while KyprX is off

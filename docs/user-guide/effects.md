@@ -34,7 +34,7 @@ how see-through windows are is set on [Appearance](appearance.md).
   | **No window** | none |
 
   With the last two the Windows tab has nothing to decide, so its **Blur** column is greyed. With
-  Better Blur DX 2.5.1 those two answers do not do what they say
+  Better Blur DX 2.6.0 those two answers do not do what they say
   (what they do instead).
 
 - **Window frames** blurs behind the frame around a window as well. KyprX's default: on.

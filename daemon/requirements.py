@@ -6,10 +6,11 @@ them is not KyprX, so the packages install them with it. The tiling is not one o
 KyprX's own, in its compositor script, and whether it runs is the Tiling tab's to say
 (`tiling_state`, in `daemon/kyprd_tiling.py`). What is checked here is what can still
 go wrong after that: one removed by hand; one never installed, because KyprX was installed from a
-working tree; and a compiled plugin the compositor lists and does not run, so that the blur or the
-title bars simply stop, with nothing on screen saying why. The usual cause, sooner or later
-everybody's, is a build for the KWin that ran before the last Plasma update -- but it is not the
-only one, so for the blur it is read rather than assumed (`built_for`, below).
+working tree; one older than KyprX works with; and a compiled plugin the compositor lists and does
+not run, so that the blur or the title bars simply stop, with nothing on screen saying why. The
+usual cause, sooner or later everybody's, is a build for the KWin that ran before the last Plasma
+update -- but it is not the only one, so for the blur it is read rather than assumed (`built_for`,
+below).
 
 **How each one is found**, and why that way:
 
@@ -24,7 +25,10 @@ only one, so for the blur it is read rather than assumed (`built_for`, below).
   (`wallpaper.plugin_dir` says the same).
 - Klassy by its decoration plugin's file, and whether it runs by the decoration the compositor says
   it is drawing with -- while `kwinrc` asks for Klassy's. The compositor falls back to its own
-  decoration when it cannot load the one asked for.
+  decoration when it cannot load the one asked for. Whether it is new enough, by the settings its
+  own schema in those data folders names (`klassy.reads_todays_words`) and not by its version: a
+  build from its repository, whose number says little, answers as a package does. With no schema
+  there, nothing is claimed.
 - The version of the two compiled ones from the package manager, which is the only thing that
   records it.
 - Why the blur is not running, by the KWin it was built for -- the tag in its plugin file
@@ -99,7 +103,7 @@ class Project:
 PROJECTS = (
     Project("klassy", "Klassy", "control over title bars and window outlines", klassy.DECORATION,
             "https://github.com/paulmcauley/klassy",
-            {about.FEDORA: "klassy", about.ARCH: "klassy"}),
+            {about.FEDORA: "klassy", about.ARCH: "klassy"}, minimum=klassy.MINIMUM),
     Project("blur", "Better Blur DX", "blur behind windows", effects.BLUR_PLUGIN,
             "https://github.com/xarblu/kwin-effects-better-blur-dx",
             {about.FEDORA: "kwin-effects-better-blur-dx",
@@ -320,6 +324,12 @@ def _has_plugin_file(m: Machine, leaf: str) -> bool:
 PLUGIN_FILES = {"klassy": klassy.DECORATION_PLUGIN_FILE, "blur": effects.BLUR_PLUGIN_FILE}
 
 
+def _klassy_schema(m: Machine) -> str:
+    """Klassy's schema in the first data folder that has it, or "" when none does."""
+    paths = (os.path.join(base, klassy.SCHEMA_FILE) for base in m.data_dirs)
+    return next((path for path in paths if os.path.isfile(path)), "")
+
+
 def _dotted(version: tuple) -> str:
     return ".".join(str(n) for n in version)
 
@@ -384,6 +394,8 @@ def _state(project: Project, m: Machine) -> tuple[str, str]:
         wanted = m.kwin.get("org.kde.kdecoration2", "library") == klassy.DECORATION
         if wanted and m.decoration is not None and m.decoration != klassy.DECORATION:
             return NOT_RUNNING, version
+        if klassy.reads_todays_words(_klassy_schema(m)) is False:
+            return TOO_OLD, version
         return OK, version
     if project.key == "blur":
         installed = (project.plugin in listed if listed is not None
@@ -437,8 +449,9 @@ def _detail(project: Project, state: str, version: str, m: Machine,
         return (f"{project.name} is installed, but the compositor is not running it, so there is no "
                 f"{project.purpose}.")
     if state == TOO_OLD:
-        return (f"{project.name} {version} is installed, and KyprX needs {project.minimum} or "
-                f"newer.")
+        # Klassy's age is read from its schema, so it is known where nothing records a version.
+        had = f"{project.name} {version}" if version else f"An older {project.name}"
+        return f"{had} is installed, and KyprX needs {project.minimum} or newer."
     return ""
 
 
@@ -525,17 +538,25 @@ def _fix(project: Project, state: str, m: Machine,
             said += f". If it still does not run, {BLUR_LOG} says why"
         return said, command
     if state in (MISSING, TOO_OLD):
+        # A compiled plugin of an older version is one the compositor has loaded, and it keeps it
+        # until it starts again.
+        updated = state == TOO_OLD and project.key in PLUGIN_FILES
+        then = ", then log out and back in" if updated else ""
         if system == about.FEDORA and package:
             command = f"sudo dnf {'install' if state == MISSING else 'upgrade'} {package}"
-            return command, command
+            return command + then, command
         if system == about.FEDORA_ATOMIC and package:
             command = (f"rpm-ostree install {package}" if state == MISSING
                        else "rpm-ostree upgrade")
             return f"{command}, then restart the computer", command
         if system == about.ARCH and package:
-            command = _aur_command(package, m)
-            return command, command
-        return f"Install it from {project.url}", ""
+            # One already here is built again, by the name of the package it came in: a `-git`
+            # package takes its version as it builds, so to the plain command what was built before
+            # is up to date (`_aur_command`).
+            command = (_aur_command(_owner(project, m), m, again=True) if updated
+                       else _aur_command(package, m))
+            return command + then, command
+        return f"Install it from {project.url}{then}", ""
     return "", ""
 
 
@@ -595,6 +616,10 @@ def facts(m: Machine) -> list[str]:
     drawn = ("(cannot be asked)" if m.decoration is None
              else m.decoration or "(nothing named)")
     library = m.kwin.get("org.kde.kdecoration2", "library")
+    schema = _klassy_schema(m)
+    new_enough = klassy.reads_todays_words(schema)
+    words = {True: f"for {klassy.MINIMUM} or newer", False: f"for a version before {klassy.MINIMUM}",
+             None: "not readable"}[new_enough]
     _, blur, animation, video = PROJECTS
     lines = [
         f"system: {m.system}",
@@ -602,7 +627,8 @@ def facts(m: Machine) -> list[str]:
         f"Klassy: plugin file "
         f"{'found' if _has_plugin_file(m, klassy.DECORATION_PLUGIN_FILE) else 'not found'}; "
         f"the compositor draws with {drawn}; "
-        f"kwinrc asks for {library if library not in (None, kconfig.NO_VALUE) else '(nothing)'}",
+        f"kwinrc asks for {library if library not in (None, kconfig.NO_VALUE) else '(nothing)'}; "
+        f"{f'schema {schema}, {words}' if schema else 'schema not found'}",
         effect_line(blur, "; ".join(copy_words(path) for path in blur_files)
                     or "plugin file not found"),
         effect_line(animation, _metadata_words(m, effects.GEOMETRY_METADATA)),

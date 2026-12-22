@@ -31,6 +31,7 @@ from collections.abc import Callable
 
 import clock
 import effects
+import klassy
 import logs
 import reload as reloader
 from kconfig import KConfig, WriteConflict
@@ -91,9 +92,11 @@ class Transaction:
         self.reload_colours = False
 
     def config(self, path: str) -> KConfig:
-        """The file, loaded once per transaction."""
+        """The file, loaded once per transaction -- the decoration's two in the words its current
+        version reads, whichever they are in (`klassy.Config`)."""
         if path not in self._files:
-            self._files[path] = KConfig(path)
+            kind = klassy.Config if path in (KLASSYRC, PRESETSRC) else KConfig
+            self._files[path] = kind(path)
         return self._files[path]
 
     @property

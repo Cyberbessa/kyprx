@@ -110,6 +110,7 @@ moves itself say what was done to which window, by its class, with the numbers:
 | `<class> is tiled again on <output>: there is room for it now (it needs W x H)` | a waiting window went back into the tiling |
 | `put <class> back in its zone (n of 3): it was at W x H at X, Y, its zone is W x H at X, Y` | a window its application moved, put back |
 | `<class> answers its zone with a size of its own, in its corner: that size stands (W x H in a zone of W x H)` | a window that sizes itself, such as a terminal, keeps its size |
+| `<class> answers its zone with a size of its own, at X, Y: that size stands, moved to its zone's corner (W x H in a zone of W x H at X, Y)` | the same, for a window the compositor put elsewhere in its zone, as KWin 6.8 centres one: it is moved to the zone's top left corner at that size |
 | `<class> is out of its zone again after being put back 3 times in 10 s: where it put itself stands (W x H at X, Y)` | the engine stopped putting that window back for now |
 | `<class> grew past its zone: it needs W x H, its zone is W x H, and its screen is laid out again` | a window's minimum went up after it was tiled, or its title bar came late |
 | `<class> needs W x H where it was laid out needing W x H: its screen is laid out again` (or `floated for room`) | a window came to need less, its title bar hidden, where that can give room back or make room for a window waiting for it |
@@ -126,8 +127,9 @@ The lines appear in this order. The words in bold are exactly what the box shows
 That script tiles the windows, tells KyprX when windows open and close, and carries KyprX's keys.
 Without it nothing is tiled, new windows are not set up and the Windows tab cannot list what is
 open. Fix: install the KyprX package again, or run `./install.sh` again from the copy of the
-KyprX repository you installed from ([Install](../README.md#install)); the details under the
-line say which.
+KyprX repository you installed from
+([Any other system](user-guide/install.md#any-other-system)); the details under the line say
+which.
 
 **KyprX cannot see your windows: its part of the compositor is switched off.**
 Same effect. Switch **KyprX** on in System Settings, on the KWin Scripts page
@@ -158,7 +160,8 @@ rule changes, and no copy of the desk is kept first.
 **Every window without a setting of its own is drawn with its title bar hidden, by a group the
 decoration's own settings left behind.**
 See [A window will not get its title bar back](#a-window-will-not-get-its-title-bar-back). While
-this line is shown, the box holds the button **Give those windows their title bars back**.
+this line is shown, the box holds the button **Give those windows their title bars back**. When the
+group hides no title bar, the line says **takes its title bar from** instead.
 
 One problem is reported somewhere else: when the global theme, the application style or the
 window decoration is not the one KyprX expects, the Colours box on the Appearance tab starts with
@@ -325,6 +328,12 @@ example, it is the option to use the system title bar. Change it there, then clo
 and open it again. With **Say when something did not work** ticked, KyprX also shows a desktop
 notification when it first finds such a window.
 
+**Hide title bar** can also read ticked because a Klassy entry written for other windows too
+hides the title bar the desktop draws, while this application draws its own. KyprX adds the window
+rule that makes the desktop draw one only when it first sets the window up, or when you untick
+**Hide title bar** on the window's row and tick it again: try that before looking in the
+application's settings.
+
 ## A window will not get its title bar back
 
 You untick **Hide title bar** on the Windows tab and the window still has no title bar. The known
@@ -389,6 +398,18 @@ does not start, the update stops there with an error, and the service's own jour
 journalctl --user -u kyprd
 ```
 
+## Going back to KyprX 0.3.1 or earlier
+
+A KyprX from before 0.3.2 cannot read the per-window list a later one writes for Klassy: the Windows
+tab stops answering, and so does everything else that asks about a window. With the background
+service stopped (`systemctl --user stop kyprd`), edit `~/.config/klassy/klassyrc`: in every
+`[Windeco Exception ...]` group, take the `HideTitleBarChecked` line out and give `HideTitleBar` its
+number instead of its name -- `Never` 0, `Always` 1, `Maximized` 2, `AnyMaximization` 3,
+`KeptBehind` 4, `AnyMaximizationOrKeptBehind` 5. Then start the service again.
+
+Title bars hidden that way stay hidden only with a Klassy older than 6.7.4, which
+reads the number as it was meant.
+
 ## The blur or the title bars stopped after an update
 
 Klassy and Better Blur DX are compiled for one version of the desktop's window manager, KWin --
@@ -397,6 +418,12 @@ until each is built again for the new KWin, the window manager cannot load it: t
 the title bars come back, and **What KyprX needs** says **installed, not running**. The window
 manager loads them as the session starts, so a new build counts only after logging out and back
 in.
+
+The title bars also come back with Klassy running, when Klassy is 6.7.4 or later and KyprX is 0.3.1 or
+earlier, which writes a hidden title bar
+in words that Klassy does not read. Update KyprX:
+its background service hides them again as it starts, and the log says *wrote Klassy's settings in the
+words it reads*. The other way round, a Klassy too old for KyprX, **What KyprX needs** says **too old**.
 
 For the blur, the box reads the KWin it was built for out of its file and says it beside the KWin
 this session runs. The line under it is one of three:
@@ -442,8 +469,10 @@ Status code: 404 for https://.../cyberbessa/kyprx/fedora-45-x86_64/repodata/repo
 ```
 
 KyprX's repository file names three repositories -- KyprX's own, Better Blur DX's and Klassy's --
-and all three carry Fedora 44 and 45. A file saved before KyprX carried Fedora 45 names an older
-repository for Klassy, which has no Fedora 45. Save the file again over the old one, then update:
+and all three carry Fedora 44 and 45. A file saved before KyprX carried Fedora 45 names another
+repository for Klassy, its author's own on the openSUSE build service, which carries both as well but
+is not the one KyprX's file names. When the error names one of these, save the file again over the old
+one, then update:
 
 ```sh
 sudo curl -Lo /etc/yum.repos.d/kyprx.repo \
@@ -525,15 +554,15 @@ stops everything it started. A window opened from the application menu or from a
 open. You seldom need to start it by hand: after a crash the system does not restart it, but it
 starts again by itself the next time a window opens or closes, or the KyprX window needs it.
 
-Never stop it with `pkill`. AGENTS.md explains
-why.
+Never stop it with `pkill`.
+CONTRIBUTING.md explains why.
 
 ## Seeing what a change would do without doing it
 
 The dry run is the whole app without any change to your settings: every change is written down in
 plain words instead of being made. The recipe is in
-AGENTS.md, and what a dry run does and does
-not hold back is in MAP.md.
+CONTRIBUTING.md, and what a dry run does
+and does not hold back is in the write model.
 
 In the window, during a dry run:
 
@@ -549,7 +578,7 @@ On the desktop, KyprX's tiling makes and removes no desktop during a dry run: a 
 when every zone of its screen is taken floats instead. That holds from the dry-run service's
 first answer to the tiling, which its start asks for; a desktop made or removed before that
 answer arrives, by the real service's last one, is recorded all the same
-(MAP). If `kyprd --dry-run` answers `REFUSING to start in dry run`,
+(the write model). If `kyprd --dry-run` answers `REFUSING to start in dry run`,
 the real service came back before the dry run could start; the recipe says what to do then.
 
 Some changes can be previewed without a dry run: **Restore KyprX's defaults…**, **Take KyprX off

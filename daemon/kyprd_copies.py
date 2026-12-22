@@ -180,7 +180,7 @@ class CopiesPart:
         desk that wore no preset -- another global theme, or a scheme of its own under Klassy's --
         is recorded with an empty one, and `set_theme` would read that as the mode's default,
         Longive for dark: KyprX's look, put on by going back to a desk that did not wear it. So
-        those colours are left as the desk has them (KNOWN-ISSUES says what that leaves)."""
+        those colours are left as the desk has them (KNOWN-ISSUES-desk.md says what that leaves)."""
         return colours.get("mode") in theme.MODES and bool(colours.get("preset"))
 
     def _keys_now(self) -> dict[str, list[list[int]]]:

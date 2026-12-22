@@ -81,6 +81,12 @@ def write_declared(tx, tree: dict) -> set[tuple[str, str]]:
     config files with lines nobody chose -- and it would take away the `. default` marker that
     tells you nothing has been written for a setting yet.
 
+    **The outline's thickness takes its second with it** (`klassy.set_key`), when it is written and
+    the tree does not name that one. A profile's does not, on purpose: a look with a key
+    a KyprX does not know is one it refuses to read, and the KyprX folder hands the profiles to
+    whichever KyprX the other machines have. Only when the first moves, so a look that is on
+    already still writes nothing.
+
     For the tiling, what "ships" is KyprX's own engine's defaults (`tiling.DEFAULTS`), so the gaps
     and the rest, declared at those same values, write nothing on a desk that never set them, and
     the switch -- absent is off -- is written. The comparison stays one of text there too, though
@@ -101,8 +107,10 @@ def write_declared(tx, tree: dict) -> set[tuple[str, str]]:
                     continue
                 if effective_value(tx, shipped, source, group, key) == str(wanted):
                     continue
-                cfg = tx.klassy if source == "klassy" else tx.kwin
-                cfg.set(group if source == "klassy" else _SOURCES[source], key, wanted)
+                if source == "klassy":
+                    klassy.set_key(tx.klassy, group, key, wanted, entries)
+                else:
+                    tx.kwin.set(_SOURCES[source], key, wanted)
                 moved.add((source, group))
     return moved
 

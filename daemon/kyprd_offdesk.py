@@ -4,7 +4,8 @@ Taking it off keeps a copy of the desk that is never pruned, deletes what KyprX 
 writing anything of its own, and puts KDE's own Breeze on; putting it back restores that copy. While
 it is off, `state.json` says so, new windows are left alone, nothing is tiled -- the engine's
 switch is one of the keys deleted, and it stands down while KyprX is off besides -- and the KyprX
-folder is neither written nor applied. MAP.md has what exactly is deleted; the methods have why.
+folder is neither written nor applied. docs/modules/daemon-parts-big-changes.md has what exactly is
+deleted; the methods have why.
 
 The daemon's state it reads or writes, all of it created in `Daemon.__init__`: `config`, `state`.
 """
@@ -32,10 +33,6 @@ class OffDeskPart:
     """KyprX off the desk, and back on."""
 
     # ------------------------------------------------------------ taking KyprX off the desk
-
-    #: The keys of a decoration override this app writes for a window, and what "not hiding"
-    #: reads as -- what taking KyprX off leaves behind when somebody else's settings share an entry.
-    KYPRX_OVERRIDE_KEYS = ("HideTitleBar", "ExceptionBorder", "BorderSize", "ExceptionPreset")
 
     def take_off(self, preview: bool = False) -> str:
         """Take KyprX off this desk: pure KDE, the owner's choice -- see `defaults.TAKE_OFF_PLUGINS`.
@@ -78,8 +75,8 @@ class OffDeskPart:
                               and str(v) != self.OVERRIDE_SHIPPED.get(k)}
                     if not others:
                         continue
-                    entries = dict(entries, HideTitleBar=str(klassy.TITLEBAR_NEVER),
-                                   ExceptionBorder="false", ExceptionPreset="")
+                    entries = {**entries, **klassy.title_bar_words(klassy.TITLEBAR_NEVER),
+                               "ExceptionBorder": "false", "ExceptionPreset": ""}
                 kept.append(entries)
             if kept != klassy.read_groups(tx.klassy):
                 klassy.write_groups(tx.klassy, kept, together=False)

@@ -144,7 +144,8 @@ alike, and it runs in bash whichever one it is pasted into.
 
 Everything KyprX is built on comes with it. For Fedora Kinoite and the systems built on it, for
 other distributions, and for updating and removing, see
-[Installing, updating and removing KyprX](docs/user-guide/install.md).
+[Installing, updating and removing KyprX](docs/user-guide/install.md); for everything KyprX needs,
+its [Requirements](docs/user-guide/install.md#requirements).
 
 Then open **KyprX** from your application menu: the first launch is what switches it on. It leaves
 your colours and global theme as they are, and asks whether to put KyprX's look on. From then on,

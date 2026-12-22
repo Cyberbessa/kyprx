@@ -33,7 +33,6 @@ reads the same log:
 
 from __future__ import annotations
 
-import json
 import os
 import re
 
@@ -156,13 +155,13 @@ KEYS = {
     "BoldTitle": "bold title",
     "UnderlineTitle": "underlined title",
     "DrawBackgroundGradient": "gradient on the title bar",
-    "ColorizeWindowOutlineWithButton": "the outline takes the colour of the button under the "
-                                       "pointer",
     "RoundAllCornersWhenNoBorders": "every corner rounded when there is no border",
     "DrawBorderOnMaximizedWindows": "border on maximised windows",
     "UseTitleBarColorForAllBorders": "the title bar's colour on every border",
     # the outline
     "WindowOutlineThickness": "thickness",
+    "WindowOutlineThicknessColorized": "thickness while it has a button's colour",
+    "ColorizeWindowOutlineWithButton": "it takes the colour of the button under the pointer",
     "WindowOutlineStyleActive": "style, focused window",
     "WindowOutlineStyleInactive": "style, other windows",
     "WindowOutlineCustomColorActive": "colour, focused window",
@@ -220,16 +219,29 @@ NEW_DESKTOP_PLACES = {"0": "after your desktops", "1": "right after the one it c
 #: The two by their key, for `_key_line`.
 CHOICES = {"newWindowOverflow": NEW_WINDOW_OVERFLOW, "newDesktopPosition": NEW_DESKTOP_PLACES}
 
-#: The outline's seven styles, as the decoration's own dialog names them. Their raw spelling
-#: carries `WindowOutline`, which the driver reads as the outline having been written.
+#: The outline's seven styles, as the decoration's own dialog names them. Said for the two keys
+#: that hold one and for no other (`_key_line`): `None` and `Contrast` are words other settings
+#: have as well.
 OUTLINE_STYLES = {
-    "WindowOutlineNone": "no outline",
-    "WindowOutlineContrast": "contrast",
-    "WindowOutlineShadowColor": "the shadow colour",
-    "WindowOutlineAccentColor": "the accent colour",
-    "WindowOutlineAccentWithContrast": "the accent colour, with contrast",
-    "WindowOutlineCustomColor": "a colour of your own",
-    "WindowOutlineCustomWithContrast": "a colour of your own, with contrast",
+    "None": "no outline",
+    "Contrast": "contrast",
+    "ShadowColor": "the shadow colour",
+    "AccentColor": "the accent colour",
+    "AccentWithContrast": "the accent colour, with contrast",
+    "CustomColor": "a colour of your own",
+    "CustomWithContrast": "a colour of your own, with contrast",
+}
+
+#: When an override hides its windows' title bar, by the names of `klassy.HIDE_MODES`. Never by the
+#: number or the raw name: the number means one thing up to Klassy 6.7.3 and another after it.
+HIDES = {
+    "Never": "title bar shown",
+    "Always": "title bar hidden",
+    "Maximized": "title bar hidden while maximised",
+    "AnyMaximization": "title bar hidden while maximised in any direction",
+    "KeptBehind": "title bar hidden while kept below the others",
+    "AnyMaximizationOrKeptBehind": "title bar hidden while maximised in any direction or kept "
+                                   "below the others",
 }
 
 
@@ -240,8 +252,6 @@ def value_text(value) -> str:
     if value is kconfig.NO_VALUE:
         return "the default"
     text = str(value)
-    if text in OUTLINE_STYLES:
-        return OUTLINE_STYLES[text]
     if text.lower() == "true":
         return "on"
     if text.lower() == "false":
@@ -299,6 +309,10 @@ def _key_line(group: str, key: str, before, after) -> str:
         return f"{KEYS[key]}: {where(before)} → {where(after)}"
     if group == effects.TILING_GROUP and key in CHOICES:
         return f"{KEYS[key]}: {_choice(key, before)} → {_choice(key, after)}"
+    if key in klassy.OUTLINE_STYLE_KEYS.values():
+        def style(v):
+            return OUTLINE_STYLES.get(v) or value_text(v)
+        return f"{KEYS[key]}: {style(before)} → {style(after)}"
     if key.startswith("ButtonOverrideColors"):
         rest = key[len("ButtonOverrideColors"):]
         state = "focused window" if rest.startswith("Active") else "other windows"
@@ -541,15 +555,12 @@ def _exception_name(pattern: str) -> str:
 
 
 def _exception_facts(entries: dict) -> str:
-    facts = []
-    hide = str(entries.get("HideTitleBar", "0"))
-    facts.append("title bar hidden" if hide == "1" else "title bar shown" if hide == "0"
-                 else f"title bar rule {hide}")
+    facts = [HIDES[klassy.HIDE_MODES[klassy.hide_mode(entries)]]]
     if str(entries.get("ExceptionBorder", "false")).lower() == "true":
         facts.append("no border" if str(entries.get("BorderSize", "0")) == "0"
                      else f"border size {entries.get('BorderSize')}")
     preset = str(entries.get("ExceptionPreset", "") or "")
-    facts.append("outline off" if preset == "KyprX No Outline"
+    facts.append("outline off" if preset == klassy.OUTLINE_OFF_PRESET
                  else f"preset {preset!r}" if preset else "outline on")
     if str(entries.get("Enabled", "true")).lower() == "false":
         facts.append("switched off")
@@ -723,8 +734,31 @@ def _scheme(path: str, old: dict, new: dict) -> list[str]:
             f"({changed} value(s) move)"]
 
 
-def file_lines(path: str, old: dict, new: dict) -> list[str]:
-    """What changes in one file, as indented lines under its name. Old and new are group maps."""
+def _reworded(before, after) -> list[str]:
+    """The groups of a file that go on saying the same thing in other words, by the names a person
+    knows them by. Only Klassy's two files can have any: `klassy.Config` reads what is there in
+    today's words, so by the settings alone nothing moves. It has to be said all the same, because
+    Klassy reads today's words and no other, and the desktop can change with them."""
+    was, now = before.stored(), after.stored()
+    names = []
+    for group in sorted(set(was) | set(now)):
+        if before.groups.get(group) != after.groups.get(group) or was.get(group) == now.get(group):
+            continue
+        if klassy.GROUP_RE.match(group):
+            name = "the overrides for single windows"
+        elif group.startswith(klassy.PRESET_PREFIX):
+            name = f"the preset {group[len(klassy.PRESET_PREFIX):]!r}"
+        else:
+            name = KLASSY_GROUPS.get(group) or _words(group)
+            name = name[:1].lower() + name[1:]
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def file_lines(path: str, old: dict, new: dict, reworded=()) -> list[str]:
+    """What changes in one file, as indented lines under its name. Old and new are group maps, and
+    `reworded` is what stays the same in other words (`_reworded`)."""
     base = os.path.basename(path)
     if base == "klassyrc":
         lines = _klassy(old, new)
@@ -741,6 +775,8 @@ def file_lines(path: str, old: dict, new: dict) -> list[str]:
     title = FILES.get(base) or (f"Colour scheme {base[:-len('.colors')]}"
                                 if base.endswith(".colors") else base)
     head = FILE + f"{title} ({home(path)})"
+    if reworded:
+        lines.append("the same settings, in the words Klassy reads now: " + ", ".join(reworded))
     if not lines:
         return [head, CHANGE + "rewritten in the layout the desktop's own tools use, "
                                "with no setting changed"]
@@ -781,8 +817,10 @@ def transaction(tx) -> str:
     """Everything one transaction would do, as a person would say it."""
     lines = [HEADER]
     for path, cfg in tx.dirty_files():
-        before = kconfig.KConfig(path)
-        lines.extend(file_lines(path, before.groups, cfg.groups))
+        # Read the way the transaction read it. `klassy.Config` answers in today's words, and set
+        # against the file's own, each of them would be said as a setting that moves.
+        before = type(cfg)(path)
+        lines.extend(file_lines(path, before.groups, cfg.groups, _reworded(before, cfg)))
     steps = [s for s in (_step(d, p) for d, p in tx.session_steps()) if s]
     if steps:
         lines.append(FILE + "The desktop would be asked to:")
@@ -946,7 +984,10 @@ LOOK_WORDS = {"": "never asked", "due": "to be asked when the settings window op
 
 def _profile_changes(before: dict, after: dict) -> list[str]:
     """By name only. A look carries the outline's and the corner's own keys, and the driver reads
-    those names in the log as the decoration having been written."""
+    those names in the log as the decoration having been written. One that says the same thing in
+    other words is no change, and none is made of it (`profiles.alike`)."""
+    import profiles
+
     def by_name(d):
         return {str(e.get("name")): e.get("look") for e in (d.get("profiles") or [])
                 if isinstance(e, dict)}
@@ -957,7 +998,7 @@ def _profile_changes(before: dict, after: dict) -> list[str]:
             out.append(f"profile {name!r} is kept")
         elif name not in now:
             out.append(f"profile {name!r} is deleted")
-        elif json.dumps(was[name], sort_keys=True) != json.dumps(now[name], sort_keys=True):
+        elif not profiles.alike(was[name], now[name]):
             out.append(f"profile {name!r} is updated")
     if list(was) != list(now) and set(was) == set(now):
         out.append("the profiles change order")

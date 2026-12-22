@@ -71,9 +71,12 @@ done
   put 0644 "$HERE/share/icons/$icon" "$ROOT/share/icons/$icon"
 done
 
-# The compositor script, under the id its folder has to carry.
-(cd "$HERE/kwin-script" && find . -type f) | while read -r file; do
-  put 0644 "$HERE/kwin-script/$file" "$ROOT/share/kwin/scripts/kyprx/${file#./}"
+# The compositor script, under the id its folder has to carry: the KWin package alone,
+# metadata.json and contents/, the same shape as a .kwinscript archive. Anything else in
+# kwin-script/, such as its README, stays in the repository, where its links lead somewhere.
+put 0644 "$HERE/kwin-script/metadata.json" "$ROOT/share/kwin/scripts/kyprx/metadata.json"
+(cd "$HERE/kwin-script" && find contents -type f) | while read -r file; do
+  put 0644 "$HERE/kwin-script/$file" "$ROOT/share/kwin/scripts/kyprx/$file"
 done
 
 # The Plasma style, whole: metadata.json, plasmarc and colors. See the top of this file.

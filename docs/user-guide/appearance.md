@@ -4,8 +4,8 @@ The Appearance tab decides what the desktop looks like: its colours, and the fra
 window. Four boxes, from top to bottom: **Profiles**, **Colours**, **Window** and
 **Title bar**.
 
-When Klassy is missing or not running, an orange band across the top of the tab says so: the
-title bar, the outline and the corner are Klassy's settings, and do nothing without it.
+When Klassy is missing, not running or too old, an orange band across the top of the tab says so:
+the title bar, the outline and the corner are Klassy's settings, and do nothing without it.
 [What KyprX needs](settings.md#what-kyprx-needs) says what to do.
 
 ## Profiles
@@ -329,8 +329,8 @@ the colours it keeps, and the stop is longer (measured; see the comment in `daem
 `invalidate_colour_cache`).
 
 **Every change to one of the rows below Opacity** also puts six settings of the decoration that
-have no row here back to KyprX's values: the stretch of outline beside the title bar button under
-the pointer takes that button's colour; the border size is Normal, and the decoration does not
+have no row here back to KyprX's values: the outline takes the colour of the title bar button under
+the pointer; the border size is Normal, and the decoration does not
 pick one itself; a window without borders is rounded at all four corners; a maximised window has
 no border; the borders take the title bar's colour. Change one of them in the decoration's own
 settings and it comes back with the next change in this box.
@@ -350,7 +350,7 @@ one click away. During a dry run the button is greyed
 
 KyprX's own title bar is what **Restore KyprX's defaults…** puts back:
 
-- Klassy's **Material** icons, on buttons that fill the full height of the bar as plain
+- Klassy's **Cairn** icons, on buttons that fill the full height of the bar as plain
   rectangles;
 - buttons that always show their icon, and show their background and outline only under the
   pointer or while pressed, the close button included;

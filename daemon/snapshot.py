@@ -4,15 +4,21 @@
 an earlier copy all write a great deal at once -- the decoration, every window's rule, the colours.
 Each of them first keeps a copy of the desk as it stood, and *Go back* puts that copy back. What
 this module guarantees is the word **exactly**: going back is not "apply the old settings on top
-of the new ones", it is the files as they were, for the part of them this app writes.
+of the new ones", it is the files saying what they said, for the part of them this app writes.
 
-**Raw, not described.** A copy is the groups and keys of the four config files as they are on
-disk, not this app's reading of them. A reading is what the KyprX folder carries -- one fact per
-window, readable, portable -- and a reading has to be applied through the same logic that decides
-where a rule goes and whether a window needs one; putting that back cannot be exact, because the
-logic is making choices. The raw groups make no choice, so they come back byte for byte -- the
-tiling's zone layouts and arrangements too, in the version the copy holds them: version 1 from a
-copy taken before there was a version 2, which KyprX reads for good (`daemon/tiling.py`).
+**Raw, not described.** A copy is the groups and keys of the four config files, not this app's
+reading of them. A reading is what the KyprX folder carries -- one fact per window, readable,
+portable -- and a reading has to be applied through the same logic that decides where a rule goes
+and whether a window needs one; putting that back cannot be exact, because the logic is making
+choices. The raw groups make no choice, so they come back key by key -- the tiling's zone layouts
+and arrangements too, in the version the copy holds them: version 1 from a copy taken before there
+was a version 2, which KyprX reads for good (`daemon/tiling.py`).
+
+**The decoration's two files come back in the words Klassy reads today**, whichever version's a copy
+has them in (`klassy.brought_in`). Klassy 6.7.4 renamed values, and what it does not know it draws at
+the default in silence: put back in its own words, a copy from before would lose the title bars it
+hid and the outline's style, on the click that promises the desk as it was. A group that already
+says what the copy says is not touched, in whatever words the file has it.
 
 **Which part is this app's**, file by file, and the lines are drawn where the rest of the app
 already draws them:
@@ -120,7 +126,8 @@ def _raw(entries: dict) -> dict:
 
 
 def _groups(cfg, keep) -> dict:
-    return {g: _plain(e) for g, e in cfg.groups.items() if keep(g)}
+    """The groups `keep` takes, in the file's own words (`kconfig.KConfig.stored`)."""
+    return {g: _plain(e) for g, e in cfg.stored().items() if keep(g)}
 
 
 def ours(entries: dict) -> bool:
@@ -130,11 +137,16 @@ def ours(entries: dict) -> bool:
 # ---------------------------------------------------------------- taking a copy
 
 def capture_files(tx) -> dict:
-    """The part of the four config files this app writes, raw. A read."""
+    """The part of the four config files this app writes, raw: the decoration's two in the words they
+    are in. And whether the numbers beside those are the ones Klassy reads today, `klassy_todays`,
+    which a number cannot say (`klassy.numbers_are_todays`): they are not before Klassy 6.7.4 has
+    been through the file, nor where it noted that and left every word as it was. A read."""
     kwin = tx.kwin
     order = rules.order_of(tx.rules.groups)
     return {
         "klassyrc": _groups(tx.klassy, lambda g: g not in KLASSY_SKIP),
+        "klassy_todays": (klassy.converted(tx.klassy)
+                          and klassy.numbers_are_todays(tx.klassy.stored()) is not False),
         "windecopresetsrc": _groups(tx.presets, lambda g: g.startswith(klassy.PRESET_PREFIX)),
         "kwinrc": _groups(kwin, lambda g: g in KWIN_GROUPS),
         "plugins": {k: kwin.get(PLUGINS_GROUP, k) for k in PLUGIN_KEYS
@@ -157,9 +169,29 @@ def _set_group(cfg, group: str, entries: dict) -> bool:
     return True
 
 
+def decoration_groups(tx, groups: dict, todays: bool | None = None) -> dict:
+    """`klassyrc`'s groups from a copy of the desk or from the KyprX folder, as the file is to hold
+    them: `klassy.brought_in`, except where the file says the same already. `todays` is what a copy
+    notes of its numbers (`capture_files`).
+
+    What `brought_in` does to a tree from before Klassy 6.7.4 -- the outline's second thickness, the
+    two margins measured another way -- is for one that comes from elsewhere. A group that holds
+    what this file's does, key for key once both are in today's words, is this file's own, and stays
+    as it is. Otherwise putting back what the desk already has would be a change, and a copy an
+    earlier KyprX took of a file Klassy had already converted would have its margins halved twice.
+    """
+    cfg = tx.klassy
+    wanted = klassy.brought_in(groups, cfg, klassy.conversion_due(cfg, tx.presets), todays)
+    for group, entries in klassy.modern(groups).items():
+        if cfg.groups.get(group) == _raw(entries):
+            wanted[group] = entries
+    return wanted
+
+
 def restore_files(tx, files: dict, colour_groups=frozenset(), shape: int = FORMAT) -> list[str]:
-    """Put the copied part of the four files back, exactly, into a transaction somebody else
-    commits. Returns what moved, as short phrases, and sets the reloads the change needs.
+    """Put the copied part of the four files back into a transaction somebody else commits: every
+    setting exactly as it was, the decoration's in today's words (`decoration_groups`). Returns what
+    moved, as short phrases, and sets the reloads the change needs.
 
     `colour_groups` are the decoration's groups kept in the colour cache the ordinary reconfigure
     does not touch -- `declared.COLOUR_CACHED_GROUPS`, with the measurement beside it. `shape` is
@@ -169,7 +201,7 @@ def restore_files(tx, files: dict, colour_groups=frozenset(), shape: int = FORMA
 
     # The decoration: every group but its bookkeeping, both ways.
     cfg = tx.klassy
-    wanted = files.get("klassyrc") or {}
+    wanted = decoration_groups(tx, files.get("klassyrc") or {}, files.get("klassy_todays"))
     touched: set[str] = set()
     for group in [g for g in cfg.groups if g not in KLASSY_SKIP and g not in wanted]:
         cfg.delete_group(group)
@@ -185,7 +217,7 @@ def restore_files(tx, files: dict, colour_groups=frozenset(), shape: int = FORMA
 
     # The decoration's presets: the copy's back as they were, and only this app's own removed.
     cfg = tx.presets
-    wanted = files.get("windecopresetsrc") or {}
+    wanted = klassy.modern(files.get("windecopresetsrc") or {})
     own = klassy.PRESET_PREFIX + klassy.OUTLINE_OFF_PRESET
     changed = False
     if own in cfg.groups and own not in wanted:

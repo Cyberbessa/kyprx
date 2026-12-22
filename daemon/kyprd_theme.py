@@ -17,7 +17,6 @@ colours that went on answering it (`State.look_went_on`).
 from __future__ import annotations
 
 import clock
-import kconfig
 import klassy
 import logs
 import previews
@@ -85,7 +84,7 @@ class ThemePart:
                         why = wallcolour.trouble(target)
         #: One reading of the decoration's config for both answers below. Two readings were two
         #: chances to disagree about one file, and they took it: one asked the active state only.
-        outline = kconfig.KConfig(writer.KLASSYRC)
+        outline = klassy.Config(writer.KLASSYRC)
         return {
             "auto_colour": self.config.auto_colour,
             #: Whether the window outline is set to a style that reads a colour of ours -- either

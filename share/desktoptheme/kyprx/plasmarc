@@ -16,11 +16,14 @@
 # and the colours read through this style are byte for byte the ones read with no file at all
 # (scripts/probe.py prints them, with `klassy-dark` as the control).
 #
-# Why the file is there rather than absent: KSvg asks for `colors` on every item it creates and
-# never remembers a miss, walking every XDG data directory for this style and then for `default`.
-# With no file that is ten to twelve file probes per item, and KRunner creates every row again on
-# every keystroke -- measured, 550 probes per fifty items without the file, 50 with it. See
-# docs/integrations/kde-plasma.md.
+# Why the file is there rather than absent: the set it pins is in no other file. Up to KDE
+# Frameworks 6.31 it saves work as well: KSvg asks for `colors` on every item it creates and never
+# remembers a miss, walking every XDG data directory for this style and then for `default`. With no
+# file that is ten to twelve file probes per item, and KRunner creates every row again on every
+# keystroke (measured: 550 probes per fifty items without the file, 50 with it). From 6.32 on it
+# asks once for a style and remembers the answer, there or not (read in its source): 50 probes per
+# fifty items with the file and without it (measured on 6.33). See
+# docs/integrations/kde-plasma-look.md.
 #
 # `FallbackTheme` reaches wallpaper defaults and nothing else. Plasma 6 reads it for the
 # `[Wallpaper]` settings only; KSvg's own artwork lookup falls back to `default` and to nothing

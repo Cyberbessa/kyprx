@@ -32,10 +32,13 @@
 # the password box's ring follows the scheme's View focus, and the flat buttons follow its
 # Complementary focus.
 #
-# Why this file exists at all, rather than being absent: KSvg asks every theme directory for
-# `colors` on every item it creates and never remembers that there was none -- with no file, ten
-# to twelve file probes per item on a stock session (more with more data directories), and
-# KRunner creates every row again on every keystroke; with the file, one.
+# Why this file exists at all, rather than being absent: that block has nowhere else to be. Up to
+# KDE Frameworks 6.31 the file saves work as well: KSvg asks every theme directory for `colors` on
+# every item it creates and never remembers that there was none -- with no file, ten to twelve file
+# probes per item on a stock session (more with more data directories), and KRunner creates every
+# row again on every keystroke; with the file, one. From 6.32 on, KSvg asks once for a style and
+# remembers the answer, and the lookups are the same with the file and without it (measured on 6.33
+# with `scripts/probe.py`).
 #
 # And it must be found by a path with no symbolic link in it, which is why install.sh puts this
 # one file in a directory of its own, spelled with every link resolved, and tells the session to

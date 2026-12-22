@@ -230,12 +230,23 @@ def _commit(tx, overrides, window: Window | None = None) -> None:
     tx.reload_kwin = True
 
 
-def set_titlebar(tx, window: Window, shown: bool) -> None:
+def set_titlebar(tx, window: Window, shown: bool, new: bool = False) -> None:
     """Hide or show the window's title bar.
 
     Showing it means this app stops managing the window: its own entry goes, and so does the rule
     that forced a decoration in the first place. That is the honest meaning of "leave it alone",
     and unlike the older idea of ignoring a window, it actually undoes what was done.
+
+    **Hiding it forces a decoration only for a hide that is this window's**: one this call puts in
+    place, one the class's own entry holds, or any hide on a window being set up for the first
+    time (`new`, which `apply_defaults` passes: the defaults are this app's to put in place, and a
+    hide the decoration reads but the window does not show is not in place). A hide that comes
+    from another class's pattern or a broader one is otherwise left as it stands, rule or none -- the guard the showing half keeps with
+    `find_managed`, and what `pending` already reads: the title bar is as asked. Measured in the
+    simulation: the decoration's settings app had a bare `discord`, which it matches anywhere in
+    ` com.discordapp.Discord`, so that window read hidden, drew its own bar and had no rule; every
+    row written back as it was read -- the Windows tab's batch, the KyprX folder just described --
+    wrote a rule forcing its title bar, a change nobody asked for.
     """
     window_class = window.window_class
     overrides = klassy.read(tx.klassy)
@@ -267,6 +278,7 @@ def set_titlebar(tx, window: Window, shown: bool) -> None:
             _commit(tx, overrides, window)
         return
 
+    own_hide = new or not hidden_now or klassy.find(overrides, window_class) is not None
     if not hidden_now:
         overrides, idx = _own_entry(tx, overrides, window)
         overrides[idx].hide_titlebar = klassy.TITLEBAR_ALWAYS
@@ -274,7 +286,7 @@ def set_titlebar(tx, window: Window, shown: bool) -> None:
         overrides[idx].border_size = klassy.BORDER_NONE
         _commit(tx, overrides, window)
 
-    if window.needs_rule():
+    if own_hide and window.needs_rule():
         existing = rules.find_for_class(tx.rules, window_class, window.resource_name)
         if existing is None:
             rules.create(tx.rules, rules.force_titlebar(tx.rules, window_class))
@@ -379,17 +391,20 @@ def set_blur(tx, window_class: str, on: bool) -> bool:
 
 
 def apply(tx, window: Window, wanted: Switches,
-          strength: int = defaults.TRANSPARENCY, only: tuple[str, ...] | None = None) -> None:
+          strength: int = defaults.TRANSPARENCY, only: tuple[str, ...] | None = None,
+          new: bool = False) -> None:
     """Bring a window to the requested state, in the order that avoids a flash.
 
     `only` names the switches to write, every one of them when None. A column's box on the
     Windows tab writes its own switch and nothing else (`WindowsPart.set_column`). Measured in the
     simulation: writing all four for windows that were not open put a forced title bar on 18 of
     them whose transparency was all that moved -- without the window, `Window.needs_rule` cannot
-    tell an application that decorates itself from one that never needed the rule."""
+    tell an application that decorates itself from one that never needed the rule.
+
+    `new` says the window is being set up for the first time (`set_titlebar` has what it changes)."""
     every = only is None
     if every or "titlebar" in only:
-        set_titlebar(tx, window, wanted.titlebar)
+        set_titlebar(tx, window, wanted.titlebar, new=new)
         if not wanted.titlebar:
             set_outline(tx, window, wanted.outline)
     if every or "transparency" in only:

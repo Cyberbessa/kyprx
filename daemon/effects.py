@@ -65,8 +65,8 @@ BLUR_NOTHING = "none"
 
 #: Two rules read a switch in `[Plugins]`, and they differ on a value written by hand; every KDE
 #: tool writes `true` or `false`, which both read alike. `plugin_enabled` reads the word `true`
-#: alone as on (`kconfig.get_bool`), and so is stricter than either (KNOWN-ISSUES has what that
-#: costs).
+#: alone as on (`kconfig.get_bool`), and so is stricter than either (KNOWN-ISSUES-app.md has what
+#: that costs).
 #:
 #: KConfig's own rule (`KConfigGroup::readEntry` for a bool), which an effect's switch is read
 #: through: `false`, `no`, `off` and `0` are off, in any case and with spaces either side, and any

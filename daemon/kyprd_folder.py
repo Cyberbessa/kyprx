@@ -7,13 +7,14 @@ as merged, and applied. `daemon/folder.py` decides which side a change came from
 merged, and `daemon/kyprd_desk.py` describes and applies the desk; this is the timing and the order
 between them, and the one place that knows whether the session is ready for an arrival. The stray
 `[Exceptions]` group Klassy's own settings leave behind is removed first on every pass, while KyprX
-is on the desk, so the folder never records it; and the decoration's per-window list is written
-compactly when somebody else wrote it last (`compact_overrides`).
+is on the desk, so the folder never records it; what Klassy's files say in words the version
+installed no longer reads is put in the ones it does (`respell_klassy`); and the decoration's
+per-window list is written compactly when somebody else wrote it last (`compact_overrides`).
 
 The daemon's state it reads or writes: `manager`, `state`, `_folder_base_mem`,
 `_folder_holding`, `_folder_said`, `_folder_state`, `_folder_timer`, `_folder_waiting_since`,
-`_stray_held` and `_compact_held`, created in `Daemon.__init__`, and `_folder_watches`, which
-`watch_the_folder` creates.
+`_stray_held`, `_respell_held` and `_compact_held`, created in `Daemon.__init__`, and
+`_folder_watches`, which `watch_the_folder` creates.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import dbus
 from gi.repository import Gio, GLib
 
 import clock
+import declared
 import folder
 import klassy
 import logs
@@ -66,6 +68,11 @@ class FolderPart:
             self.clear_stray_exceptions()
         except Exception as e:  # noqa: BLE001 — a repair that fails is said; the pass goes on
             self.log(f"could not look for the decoration's leftover [Exceptions] group: "
+                     f"{logs.what(e)}", trouble=True)
+        try:
+            self.respell_klassy()
+        except Exception as e:  # noqa: BLE001 — a repair that fails is said; the pass goes on
+            self.log(f"could not look for settings in words Klassy no longer reads: "
                      f"{logs.what(e)}", trouble=True)
         try:
             self.compact_overrides()
@@ -428,6 +435,66 @@ class FolderPart:
             self.log("would have written:\n" + diff)
         self.manager.changed()
         return "ok"
+
+    def respell_klassy(self) -> None:
+        """Put what Klassy's files say in words the version installed misreads in the words it reads,
+        so that it draws what was chosen again: a title bar KyprX hid that is back on the window, an
+        outline that fell to its default -- see `klassy.HIDE_MODES` and `klassy.RENAMED`.
+
+        An update of Klassy leaves them so. Its own conversion renames the values once, when it first
+        reads a file from before, and passes over the per-window list and the setting that moved; an
+        earlier KyprX goes on writing the old words after it; and an Apply in Klassy's own
+        window-specific settings writes "not hidden" beside every entry in the list. So this looks on
+        every pass, like `clear_stray_exceptions`, and follows its rules: not while KyprX is off the
+        desk, and said once when it cannot be written.
+
+        **The list at once, the names only after Klassy** (`klassy.converted`). The words an entry is
+        written in, both versions read. A renamed value the older one does not, and that is the one
+        still drawing until the next login after an update; and its own conversion is due on a file
+        it has not been through, numbers included, which is its to do. Of the presets, only this
+        app's own.
+
+        No copy of the desk is kept first. Nothing anybody chose changes, and a copy in the old words
+        goes back as today's (`snapshot.decoration_groups`): putting it back would leave what this
+        leaves. The compositor re-reads the decoration once, because the screen does change."""
+        def put_right(tx) -> set[str]:
+            # The presets first, because files are saved in the order they were opened, and a save
+            # that meets somebody else's write starts over with what is left to put right: were it
+            # they that met one, with `klassyrc` saved, nothing left would ask for its colours.
+            presets = tx.presets
+            names = klassy.converted(tx.klassy)
+            moved = tx.klassy.respell(names)
+            if names:
+                moved |= presets.respell(
+                    True, {klassy.PRESET_PREFIX + klassy.OUTLINE_OFF_PRESET})
+            tx.reload_kwin = bool(moved)
+            tx.reload_colours = bool(moved & declared.COLOUR_CACHED_GROUPS)
+            return moved
+
+        # Off the desk the flag stays as it was: a dry run that takes KyprX off and puts it back has
+        # written nothing in between, and would say here a second time what is still as it was said.
+        if self._off_desk():
+            return
+        if not put_right(writer.Transaction()):
+            self._respell_held = False
+            return
+        if self._respell_held and writer.dry_run():
+            return
+        try:
+            diff = writer.run(put_right)
+        except Exception as e:  # noqa: BLE001 — said once, and tried again on every pass
+            if not self._respell_held:
+                self.log(f"could not put Klassy's settings in the words it reads, so it still draws "
+                         f"some of them its own way: {logs.what(e)}", trouble=True)
+            self._respell_held = True
+            return
+        self._respell_held = writer.dry_run()
+        if writer.dry_run():
+            if diff:
+                self.log("would have written Klassy's settings in the words it reads:\n" + diff)
+        elif diff:
+            self.log("wrote Klassy's settings in the words it reads, so it draws what was chosen "
+                     "again: it was reading some of them as nothing it knows")
 
     def compact_overrides(self) -> None:
         """Write the decoration's per-window list with windows set alike sharing one entry, when

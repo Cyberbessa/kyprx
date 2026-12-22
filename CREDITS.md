@@ -65,7 +65,7 @@ All of these are used as the system installs them; none is copied into this repo
 
 **Two kinds of file here are derived from Klassy's, and they keep Klassy's licence.**
 
-- The twelve colour schemes in `share/color-schemes/` keep the sections and keys of Klassy's
+- The colour schemes in `share/color-schemes/` keep the sections and keys of Klassy's
   `KlassyDark.colors` (all but its French name) and its colour effects, except that the two
   Monochrome schemes grey the `Color` value of their `[ColorEffects]` groups and Longive's carry
   Carl's values (above). `KlassyDark.colors` is LGPL-2.0-or-later.
@@ -74,8 +74,7 @@ All of these are used as the system installs them; none is copied into this repo
   `[ContrastEffect]` and `[AdaptiveTransparency]`, from Klassy's `klassy-dark` style, whose
   metadata declares LGPL.
 
-So those fourteen files are under LGPL-2.0-or-later rather than under KyprX's own licence. Each
-one's
+So those files are under LGPL-2.0-or-later rather than under KyprX's own licence. Each one's
 header names its original authors and says what it is derived from, and the licence's text is in
 [`LICENSES/LGPL-2.0-or-later.txt`](LICENSES/LGPL-2.0-or-later.txt). `REUSE.toml` declares
 GPL-3.0-or-later for every file and lets a file's own licence lines win, which is how these
@@ -120,7 +119,7 @@ The MIT licence, as it applies to each of these:
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 > OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-The authors of Klassy's `KlassyDark.colors`, as its header names them and as the twelve colour
+The authors of Klassy's `KlassyDark.colors`, as its header names them and as the colour
 schemes and the style's `colors` file repeat: Andrew Lake, Marco Martin, Nate Graham, Noah Davis,
 Neal Gompa, David Redondo, Thomas Duckworth and Paul A McAuley. The style's `plasmarc` names
 Paul A McAuley, the author of `klassy-dark`.

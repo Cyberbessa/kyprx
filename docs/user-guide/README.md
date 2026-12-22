@@ -1,6 +1,6 @@
 # The KyprX window
 
-The window as a whole: how to open it, the strip of four controls above the tabs, when a change
+The window as a whole: how to open it, the strip of controls above the tabs, when a change
 is written, the line at the bottom, the coloured bands that can appear across the top, and how to
 close it. Each tab has a page of its own under [The tabs](#the-tabs).
 
@@ -10,7 +10,7 @@ From top to bottom:
    ([The bands across the top](#the-bands-across-the-top));
 2. the strip with **Adjust new windows**, **Colour from the wallpaper**, **Automatic tiling** and
    **Profile**;
-3. the seven tabs;
+3. the tabs;
 4. the line at the bottom, where the window says what it has just done.
 
 ## Opening the window
